@@ -14,6 +14,10 @@ namespace FeelGood.API.Controllers;
 public sealed class AccountsController(AccountStore accounts, IPasswordHasher<Account> passwordHasher,
     AccountSessions sessions) : ControllerBase
 {
+    private const int MaxPhotoBytes = 2 * 1024 * 1024;
+    private static readonly byte[] JpegSignature = [0xFF, 0xD8, 0xFF];
+    private static readonly byte[] PngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+
     private string Owner => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
 
     [HttpPost("api/auth/login"), AllowAnonymous]
@@ -23,7 +27,7 @@ public sealed class AccountsController(AccountStore accounts, IPasswordHasher<Ac
         if (account is null || !account.Active || string.IsNullOrEmpty(account.PasswordHash) || passwordHasher.VerifyHashedPassword(account, account.PasswordHash,
                 input.Password) == PasswordVerificationResult.Failed)
             return Unauthorized();
-        return Ok(sessions.Issue(account));
+        return Ok(await sessions.Issue(account, ct));
     }
 
     [HttpPost("api/auth/register"), AllowAnonymous]
@@ -36,18 +40,24 @@ public sealed class AccountsController(AccountStore accounts, IPasswordHasher<Ac
             Id = Guid.NewGuid().ToString("N"), Username = input.Username.ToLowerInvariant(),
             Email = input.Email.Trim().ToLowerInvariant(), FirstName = input.FirstName.Trim(),
             LastName = input.LastName.Trim(), BirthDate = input.BirthDate,
-            Role = AccountRoles.Member, PasswordHash = ""
+            Role = AccountRoles.Member, PasswordHash = "", CreatedAt = DateTime.UtcNow,
+            Goal = input.Goal, Sex = input.Sex, HeightCm = input.HeightCm
         };
         account.PasswordHash = passwordHasher.HashPassword(account, input.Password);
-        if (!await accounts.Add(account, ct))
+        var firstWeight = input.WeightKg is { } weight ? new ProgressEntry
+        {
+            OwnerId = account.Id, Day = DateOnly.FromDateTime(DateTime.UtcNow), Metric = ProgressMetric.Weight,
+            Value = weight, HeightCm = input.HeightCm
+        } : null;
+        if (!await accounts.Add(account, firstWeight, ct))
             return Conflict(new ProblemDetails { Detail = "Korisničko ime ili email već postoji." });
         return StatusCode(StatusCodes.Status201Created, AccountDto.From(account));
     }
 
     [HttpPost("api/auth/logout")]
-    public IActionResult Logout()
+    public async Task<IActionResult> Logout(CancellationToken ct)
     {
-        sessions.End(User.FindFirstValue(JwtRegisteredClaimNames.Jti)!);
+        await sessions.End(User.FindFirstValue(JwtRegisteredClaimNames.Jti)!, ct);
         return NoContent();
     }
 
@@ -68,9 +78,47 @@ public sealed class AccountsController(AccountStore accounts, IPasswordHasher<Ac
         account.FirstName = input.FirstName.Trim();
         account.LastName = input.LastName.Trim();
         account.BirthDate = input.BirthDate;
+        account.Goal = input.Goal;
+        account.Sex = input.Sex;
+        account.HeightCm = input.HeightCm;
         await accounts.Save(ct);
         return NoContent();
     }
+
+    [HttpGet("api/me/photo")]
+    public async Task<IActionResult> Photo(CancellationToken ct)
+    {
+        var photo = await accounts.Photo(Owner, ct);
+        if (photo is null) return NotFound();
+        Response.Headers.XContentTypeOptions = "nosniff";
+        Response.Headers.CacheControl = "no-store";
+        return File(photo.Content, photo.ContentType);
+    }
+
+    [HttpPut("api/me/photo")]
+    public async Task<IActionResult> UpdatePhoto(CancellationToken ct)
+    {
+        using var content = new MemoryStream();
+        var buffer = new byte[81920];
+        for (int read; (read = await Request.Body.ReadAsync(buffer, ct)) > 0;)
+        {
+            if (content.Length + read > MaxPhotoBytes)
+                return StatusCode(StatusCodes.Status413PayloadTooLarge,
+                    new ProblemDetails { Detail = "Slika može imati najviše 2 MB." });
+            content.Write(buffer, 0, read);
+        }
+        var bytes = content.ToArray();
+        // Trust the file signature, not the declared content type.
+        var type = bytes.AsSpan().StartsWith(JpegSignature) ? "image/jpeg"
+            : bytes.AsSpan().StartsWith(PngSignature) ? "image/png" : null;
+        if (type is null) return BadRequest(new ProblemDetails { Detail = "Odaberite sliku u JPG ili PNG formatu." });
+        await accounts.SavePhoto(Owner, type, bytes, ct);
+        return NoContent();
+    }
+
+    [HttpDelete("api/me/photo")]
+    public async Task<IActionResult> DeletePhoto(CancellationToken ct) =>
+        await accounts.DeletePhoto(Owner, ct) ? NoContent() : NotFound();
 
     [HttpGet("api/admin/accounts"), Authorize(Roles = AccountRoles.Admin)]
     public Task<Page<AccountDto>> Accounts([StringLength(120)] string? search,
@@ -85,7 +133,7 @@ public sealed class AccountsController(AccountStore accounts, IPasswordHasher<Ac
         if (account.Role == AccountRoles.Admin) return BadRequest(new ProblemDetails { Detail = "Administratorski račun je zaštićen." });
         account.Active = input.Active;
         await accounts.Save(ct);
-        if (!input.Active) sessions.EndAll(id);
+        if (!input.Active) await sessions.EndAll(id, ct);
         return NoContent();
     }
 

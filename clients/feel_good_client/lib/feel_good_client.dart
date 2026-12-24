@@ -1,5 +1,7 @@
 import "dart:async";
 import 'dart:convert';
+import 'dart:ui' as ui;
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
@@ -21,8 +23,9 @@ part 'recommendations_page.dart';
 typedef Json = Map<String, dynamic>;
 
 class ApiException implements Exception {
-  const ApiException(this.message);
+  const ApiException(this.message, {this.status});
   final String message;
+  final int? status;
   @override
   String toString() => message;
 }
@@ -32,6 +35,41 @@ class Api {
   String? token;
 
   Future<Json> send(String method, String path, [Json? data]) async {
+    final response = await _send(method, path, (request) {
+      if (data == null) return;
+      request.headers['Content-Type'] = 'application/json';
+      request.body = jsonEncode(data);
+    });
+    return response.bodyBytes.isEmpty
+        ? {}
+        : jsonDecode(utf8.decode(response.bodyBytes)) as Json;
+  }
+
+  Future<Uint8List> bytes(String path) async =>
+      (await _send('GET', path)).bodyBytes;
+
+  /// The signed-in user's picture, or null when none is set.
+  Future<Uint8List?> photo() async {
+    try {
+      final content = await bytes('/api/me/photo');
+      return content.isEmpty ? null : content;
+    } on ApiException catch (error) {
+      if (error.status == 404) return null;
+      rethrow;
+    }
+  }
+
+  Future<void> upload(String path, Uint8List content) =>
+      _send('PUT', path, (request) {
+        request.headers['Content-Type'] = 'application/octet-stream';
+        request.bodyBytes = content;
+      });
+
+  Future<http.Response> _send(
+    String method,
+    String path, [
+    void Function(http.Request request)? prepare,
+  ]) async {
     const configuredBase = String.fromEnvironment('API_BASE_URL');
     final base = configuredBase.isEmpty && kIsWeb
         ? Uri.base.origin
@@ -40,10 +78,7 @@ class Api {
       throw const FormatException('Set API_BASE_URL when launching the app.');
     final request = http.Request(method, Uri.parse('$base$path'));
     if (token != null) request.headers['Authorization'] = 'Bearer $token';
-    if (data != null) {
-      request.headers['Content-Type'] = 'application/json';
-      request.body = jsonEncode(data);
-    }
+    prepare?.call(request);
     final response = await _request(
       request,
     ).timeout(const Duration(seconds: 15));
@@ -59,12 +94,17 @@ class Api {
         final body = jsonDecode(utf8.decode(response.bodyBytes));
         if (body case {'detail': final String detail})
           throw ApiException(detail);
+        if (body case {
+          'errors': final Map<String, dynamic> errors,
+        } when errors.isNotEmpty)
+          throw ApiException((errors.values.first as List).first as String);
       }
-      throw ApiException('Zahtjev nije uspio (HTTP ${response.statusCode}).');
+      throw ApiException(
+        'Zahtjev nije uspio (HTTP ${response.statusCode}).',
+        status: response.statusCode,
+      );
     }
-    return response.bodyBytes.isEmpty
-        ? {}
-        : jsonDecode(utf8.decode(response.bodyBytes)) as Json;
+    return response;
   }
 
   Future<http.Response> _request(http.Request request) async =>

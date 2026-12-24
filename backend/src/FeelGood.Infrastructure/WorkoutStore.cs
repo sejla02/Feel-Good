@@ -16,6 +16,8 @@ public sealed class FeelGoodDb(DbContextOptions<FeelGoodDb> options) : DbContext
     public DbSet<ConsultationBooking> ConsultationBookings => Set<ConsultationBooking>();
     public DbSet<BookingChange> BookingChanges => Set<BookingChange>();
     public DbSet<Account> Accounts => Set<Account>();
+    public DbSet<AccountPhoto> AccountPhotos => Set<AccountPhoto>();
+    public DbSet<AccountSession> AccountSessions => Set<AccountSession>();
     public DbSet<ProgressEntry> ProgressEntries => Set<ProgressEntry>();
     public DbSet<Workout> Workouts => Set<Workout>();
 
@@ -74,8 +76,28 @@ public sealed class FeelGoodDb(DbContextOptions<FeelGoodDb> options) : DbContext
             account.Property(x => x.FirstName).HasMaxLength(80);
             account.Property(x => x.LastName).HasMaxLength(80);
             account.Property(x => x.Role).HasMaxLength(24);
+            account.Property(x => x.HeightCm).HasPrecision(5, 2);
+            account.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
             account.HasIndex(x => x.Username).IsUnique();
             account.HasIndex(x => x.Email).IsUnique();
+            account.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Account_Goal", "\"Goal\" BETWEEN 1 AND 4");
+                t.HasCheckConstraint("CK_Account_Sex", "\"Sex\" BETWEEN 1 AND 2");
+                t.HasCheckConstraint("CK_Account_Specialty", "\"Specialty\" BETWEEN 1 AND 3");
+                t.HasCheckConstraint("CK_Account_Height", "\"HeightCm\" BETWEEN 50 AND 250");
+            });
+        });
+        model.Entity<AccountPhoto>(photo =>
+        {
+            photo.HasKey(x => x.AccountId);
+            photo.HasOne<Account>().WithOne().HasForeignKey<AccountPhoto>(x => x.AccountId).OnDelete(DeleteBehavior.Restrict);
+            photo.Property(x => x.ContentType).HasMaxLength(40);
+        });
+        model.Entity<AccountSession>(session =>
+        {
+            session.Property(x => x.Id).HasMaxLength(32);
+            session.HasOne(x => x.Account).WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Restrict);
         });
         model.Entity<ProgressEntry>(entry =>
         {

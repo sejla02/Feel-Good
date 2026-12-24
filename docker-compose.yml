@@ -27,5 +27,28 @@ services:
     depends_on:
       database:
         condition: service_healthy
+  # Run with: docker compose --profile test run --rm --build tests
+  test-database:
+    image: postgres:16
+    profiles: [test]
+    environment:
+      POSTGRES_PASSWORD: test
+    tmpfs: /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+  tests:
+    build:
+      context: backend
+      dockerfile: src/FeelGood.API/Dockerfile
+      target: test
+    profiles: [test]
+    environment:
+      TEST_DATABASE_SERVER: "Host=test-database;Username=postgres;Password=test"
+    depends_on:
+      test-database:
+        condition: service_healthy
 volumes:
   database:

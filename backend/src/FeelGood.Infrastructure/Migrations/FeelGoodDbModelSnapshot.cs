@@ -34,6 +34,14 @@ namespace FeelGood.Infrastructure.Migrations
                     b.Property<DateOnly?>("BirthDate")
                         .HasColumnType("date");
 
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasMaxLength(254)
@@ -43,6 +51,16 @@ namespace FeelGood.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)");
+
+                    b.Property<int?>("Goal")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal?>("HeightCm")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<DateTime?>("LastActiveAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("LastName")
                         .IsRequired()
@@ -58,6 +76,12 @@ namespace FeelGood.Infrastructure.Migrations
                         .HasMaxLength(24)
                         .HasColumnType("character varying(24)");
 
+                    b.Property<int?>("Sex")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("Specialty")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Username")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -71,7 +95,64 @@ namespace FeelGood.Infrastructure.Migrations
                     b.HasIndex("Username")
                         .IsUnique();
 
-                    b.ToTable("Accounts");
+                    b.ToTable("Accounts", t =>
+                        {
+                            t.HasCheckConstraint("CK_Account_Goal", "\"Goal\" BETWEEN 1 AND 4");
+
+                            t.HasCheckConstraint("CK_Account_Height", "\"HeightCm\" BETWEEN 50 AND 250");
+
+                            t.HasCheckConstraint("CK_Account_Sex", "\"Sex\" BETWEEN 1 AND 2");
+
+                            t.HasCheckConstraint("CK_Account_Specialty", "\"Specialty\" BETWEEN 1 AND 3");
+                        });
+                });
+
+            modelBuilder.Entity("FeelGood.Domain.AccountPhoto", b =>
+                {
+                    b.Property<string>("AccountId")
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("AccountId");
+
+                    b.ToTable("AccountPhotos");
+                });
+
+            modelBuilder.Entity("FeelGood.Domain.AccountSession", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("AccountId")
+                        .IsRequired()
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("EndedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId");
+
+                    b.ToTable("AccountSessions");
                 });
 
             modelBuilder.Entity("FeelGood.Domain.BookingChange", b =>
@@ -386,6 +467,26 @@ namespace FeelGood.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_Workout_Duration", "\"DurationMinutes\" BETWEEN 1 AND 1440");
                         });
+                });
+
+            modelBuilder.Entity("FeelGood.Domain.AccountPhoto", b =>
+                {
+                    b.HasOne("FeelGood.Domain.Account", null)
+                        .WithOne()
+                        .HasForeignKey("FeelGood.Domain.AccountPhoto", "AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FeelGood.Domain.AccountSession", b =>
+                {
+                    b.HasOne("FeelGood.Domain.Account", "Account")
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Account");
                 });
 
             modelBuilder.Entity("FeelGood.Domain.BookingChange", b =>

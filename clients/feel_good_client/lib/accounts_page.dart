@@ -1,5 +1,38 @@
 part of 'feel_good_client.dart';
 
+const _goals = [
+  'Smanjiti težinu',
+  'Povećati mišićnu masu',
+  'Održati kondiciju',
+  'Unaprijediti zdravlje',
+];
+const _sexes = ['Ženski', 'Muški'];
+
+/// Shrinks a chosen picture so that phone photos fit the 2 MB server limit.
+Future<Uint8List> _profilePicture(Uint8List source) async {
+  final codec = await ui.instantiateImageCodecWithSize(
+    await ui.ImmutableBuffer.fromUint8List(source),
+    getTargetSize: (width, height) {
+      final longest = width > height ? width : height;
+      if (longest <= 512) return ui.TargetImageSize(width: width);
+      return width >= height
+          ? const ui.TargetImageSize(width: 512)
+          : const ui.TargetImageSize(height: 512);
+    },
+  );
+  try {
+    final image = (await codec.getNextFrame()).image;
+    try {
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      return data!.buffer.asUint8List();
+    } finally {
+      image.dispose();
+    }
+  } finally {
+    codec.dispose();
+  }
+}
+
 class _AccountPage extends StatefulWidget {
   const _AccountPage({required this.api, this.registration = false});
 
@@ -17,6 +50,11 @@ class _AccountPageState extends State<_AccountPage> {
   final first = TextEditingController();
   final last = TextEditingController();
   final password = TextEditingController();
+  final height = TextEditingController();
+  final weight = TextEditingController();
+  int? goal;
+  int? sex;
+  Uint8List? photo;
   DateTime? birth;
   bool busy = false;
   bool loaded = false;
@@ -35,7 +73,11 @@ class _AccountPageState extends State<_AccountPage> {
         email.text = profile['email'] as String;
         username.text = profile['username'] as String;
         birth = DateTime.tryParse(profile['birthDate'] as String? ?? '');
+        goal = profile['goal'] as int?;
+        sex = profile['sex'] as int?;
+        height.text = profile['heightCm']?.toString() ?? '';
         loaded = true;
+        await loadPhoto();
       });
   }
 
@@ -53,6 +95,40 @@ class _AccountPageState extends State<_AccountPage> {
     }
   }
 
+  Future<void> loadPhoto() async {
+    final profilePhoto = await widget.api.photo();
+    if (mounted) photo = profilePhoto;
+  }
+
+  Future<void> choosePhoto() => run(() async {
+    final file = await openFile(
+      acceptedTypeGroups: const [
+        XTypeGroup(
+          label: 'Slike',
+          extensions: ['jpg', 'jpeg', 'png'],
+          mimeTypes: ['image/jpeg', 'image/png'],
+          uniformTypeIdentifiers: ['public.jpeg', 'public.png'],
+        ),
+      ],
+    );
+    if (file == null) return;
+    final Uint8List picture;
+    try {
+      picture = await _profilePicture(await file.readAsBytes());
+    } catch (_) {
+      throw const ApiException(
+        'Sliku nije moguće otvoriti. Odaberite JPG ili PNG.',
+      );
+    }
+    await widget.api.upload('/api/me/photo', picture);
+    if (mounted) photo = picture;
+  });
+
+  Future<void> removePhoto() => run(() async {
+    await widget.api.send('DELETE', '/api/me/photo');
+    if (mounted) photo = null;
+  });
+
   Future<void> save() async {
     if (!form.currentState!.validate()) return;
     if (widget.registration && birth == null) {
@@ -64,6 +140,9 @@ class _AccountPageState extends State<_AccountPage> {
         'firstName': first.text.trim(),
         'lastName': last.text.trim(),
         'birthDate': birth == null ? null : _dateKey(birth!),
+        'goal': goal,
+        'sex': sex,
+        'heightCm': _decimal(height.text),
       };
       if (widget.registration) {
         await widget.api.send('POST', '/api/auth/register', {
@@ -71,6 +150,7 @@ class _AccountPageState extends State<_AccountPage> {
           'email': email.text.trim(),
           'username': username.text.trim(),
           'password': password.text,
+          'weightKg': _decimal(weight.text),
         });
       } else {
         await widget.api.send('PUT', '/api/me/profile', data);
@@ -111,9 +191,52 @@ class _AccountPageState extends State<_AccountPage> {
           },
   );
 
+  Widget measure(
+    TextEditingController controller,
+    String label,
+    int min,
+    int max,
+  ) => TextFormField(
+    controller: controller,
+    decoration: InputDecoration(labelText: label),
+    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+    validator: (text) {
+      if ((text ?? '').trim().isEmpty) {
+        return controller == height && weight.text.trim().isNotEmpty
+            ? 'Unesite visinu uz težinu.'
+            : null;
+      }
+      return _checkDecimal(text, min, max);
+    },
+  );
+
+  Widget choice(
+    String label,
+    List<String> options,
+    int? value,
+    ValueChanged<int?> onChanged,
+  ) => DropdownButtonFormField<int?>(
+    initialValue: value,
+    decoration: InputDecoration(labelText: label),
+    items: [
+      const DropdownMenuItem(value: null, child: Text('Nije odabrano')),
+      for (var index = 0; index < options.length; index++)
+        DropdownMenuItem(value: index + 1, child: Text(options[index])),
+    ],
+    onChanged: busy ? null : onChanged,
+  );
+
   @override
   void dispose() {
-    for (final controller in [username, email, first, last, password]) {
+    for (final controller in [
+      username,
+      email,
+      first,
+      last,
+      password,
+      height,
+      weight,
+    ]) {
       controller.dispose();
     }
     super.dispose();
@@ -139,6 +262,33 @@ class _AccountPageState extends State<_AccountPage> {
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
               if (loaded) ...[
+                if (!widget.registration) ...[
+                  Center(
+                    child: CircleAvatar(
+                      radius: 44,
+                      foregroundImage: photo == null
+                          ? null
+                          : MemoryImage(photo!),
+                      child: const Icon(Icons.person_outline, size: 40),
+                    ),
+                  ),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    children: [
+                      TextButton.icon(
+                        icon: const Icon(Icons.photo_outlined),
+                        label: const Text('Odaberi sliku'),
+                        onPressed: busy ? null : choosePhoto,
+                      ),
+                      if (photo != null)
+                        TextButton.icon(
+                          icon: const Icon(Icons.delete_outline),
+                          label: const Text('Ukloni sliku'),
+                          onPressed: busy ? null : removePhoto,
+                        ),
+                    ],
+                  ),
+                ],
                 field(
                   username,
                   'Korisničko ime',
@@ -191,6 +341,12 @@ class _AccountPageState extends State<_AccountPage> {
                             setState(() => birth = choice);
                         },
                 ),
+                choice('Cilj', _goals, goal, (value) => goal = value),
+                choice('Spol', _sexes, sex, (value) => sex = value),
+                measure(height, 'Visina (cm)', 50, 250),
+                if (widget.registration)
+                  measure(weight, 'Težina (kg)', 10, 500),
+                const SizedBox(height: 16),
                 FilledButton(
                   onPressed: busy ? null : save,
                   child: Text(widget.registration ? 'Registruj se' : 'Sačuvaj'),

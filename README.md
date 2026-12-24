@@ -37,7 +37,8 @@ curl --fail http://127.0.0.1:5080/health
 The API applies migrations and seeds three workouts and two nutrition plans.
 Use the username `admin` with DEMO_ADMIN_PASSWORD in the desktop app, or
 `member` with DEMO_MEMBER_PASSWORD on Android. The demo accounts are seeded in PostgreSQL, and their passwords are
-configured through the environment. Sessions expire when the API restarts.
+set from the environment on the first start only; changing `.env` later does not
+change an existing account. Sessions last one hour and survive an API restart.
 
 ~~~sh
 cd desktop/feel_good_desktop
@@ -83,9 +84,17 @@ in its details. Recommendations compare words in content with saved interests
 and highly rated content. The explanation identifies the leading signal.
 When there is no match, average rating and rating count influence the order.
 
+## Run the tests
+
+The tests run the real API against a temporary PostgreSQL database in Docker
+and never touch your own data:
+
+    docker compose --profile test run --rm --build tests
+    docker compose --profile test rm -sf test-database
+
 ## Remaining work
 
-- Profile photos, password change and email password reset.
+- Password change and email password reset.
 - RabbitMQ, separate email worker and delivery tests. The worker project in
   the solution is currently a scaffold and is not part of Compose.
 - Structured meals, nutritional breakdown, workout completion history and notifications for other events.

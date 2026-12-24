@@ -2,6 +2,19 @@ part of 'feel_good_client.dart';
 
 String _dateKey(DateTime date) => date.toIso8601String().split('T').first;
 
+double? _decimal(String? text) {
+  final normalized = (text ?? '').trim().replaceAll(',', '.');
+  if (!RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(normalized)) return null;
+  return double.tryParse(normalized);
+}
+
+String? _checkDecimal(String? text, int min, int max) {
+  final number = _decimal(text);
+  return number == null || number < min || number > max
+      ? 'Unesite $min–$max, do dvije decimale.'
+      : null;
+}
+
 const _metrics = [
   (label: 'Kalorije', unit: 'kcal', min: 1, max: 10000),
   (label: 'Voda', unit: 'ml', min: 1, max: 10000),
@@ -214,19 +227,6 @@ class _ProgressFormState extends State<_ProgressForm> {
     super.dispose();
   }
 
-  double? _parse(String? text) {
-    final normalized = (text ?? '').trim().replaceAll(',', '.');
-    if (!RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(normalized)) return null;
-    return double.tryParse(normalized);
-  }
-
-  String? _validate(String? text, int min, int max) {
-    final number = _parse(text);
-    return number == null || number < min || number > max
-        ? 'Unesite $min–$max, do dvije decimale.'
-        : null;
-  }
-
   @override
   Widget build(BuildContext context) {
     final type = _metrics[metric - 1];
@@ -261,7 +261,7 @@ class _ProgressFormState extends State<_ProgressForm> {
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
-                validator: (text) => _validate(text, type.min, type.max),
+                validator: (text) => _checkDecimal(text, type.min, type.max),
               ),
               if (metric == 3)
                 TextFormField(
@@ -270,7 +270,7 @@ class _ProgressFormState extends State<_ProgressForm> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  validator: (text) => _validate(text, 50, 250),
+                  validator: (text) => _checkDecimal(text, 50, 250),
                 ),
               TextButton.icon(
                 icon: const Icon(Icons.calendar_today),
@@ -301,8 +301,8 @@ class _ProgressFormState extends State<_ProgressForm> {
             Navigator.pop(context, {
               'day': _dateKey(day),
               'metric': metric,
-              'value': _parse(value.text),
-              if (metric == 3) 'heightCm': _parse(height.text),
+              'value': _decimal(value.text),
+              if (metric == 3) 'heightCm': _decimal(height.text),
             });
           },
           child: const Text('Sačuvaj'),

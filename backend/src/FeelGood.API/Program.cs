@@ -25,7 +25,8 @@ builder.Services.AddScoped<NoticeStore>();
 builder.Services.AddScoped<MessageStore>();
 builder.Services.AddScoped<RecommendationStore>();
 builder.Services.AddScoped<IPasswordHasher<Account>, PasswordHasher<Account>>();
-builder.Services.AddSingleton(new AccountSessions(key));
+builder.Services.AddSingleton(key);
+builder.Services.AddScoped<AccountSessions>();
 builder.Services.AddProblemDetails();
 builder.Services.AddDbContext<FeelGoodDb>(options => options.UseNpgsql(Require("DATABASE_CONNECTION")));
 builder.Services.AddScoped<IWorkouts, WorkoutStore>();
@@ -47,8 +48,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
             var sessions = services.GetRequiredService<AccountSessions>();
             var owner = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
             var id = context.Principal?.FindFirstValue(JwtRegisteredClaimNames.Jti);
-            if (!sessions.IsActive(id, owner) || owner is null ||
-                await services.GetRequiredService<AccountStore>().Find(owner, context.HttpContext.RequestAborted) is not { Active: true })
+            if (!await sessions.IsActive(id, owner, context.HttpContext.RequestAborted))
                 context.Fail("Session ended.");
         }
     };
@@ -67,21 +67,20 @@ await using (var scope = app.Services.CreateAsyncScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<FeelGoodDb>();
     await db.Database.MigrateAsync();
+    // Only initialise demo passwords, so a later password change survives a restart.
     var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher<Account>>();
     foreach (var (id, variable) in new[] { ("Admin", "DEMO_ADMIN_PASSWORD"), ("Member", "DEMO_MEMBER_PASSWORD") })
     {
         var account = await db.Accounts.SingleAsync(a => a.Id == id);
         var password = Require(variable);
-        if (string.IsNullOrEmpty(account.PasswordHash) ||
-            hasher.VerifyHashedPassword(account, account.PasswordHash, password) != PasswordVerificationResult.Success)
+        if (string.IsNullOrEmpty(account.PasswordHash))
             account.PasswordHash = hasher.HashPassword(account, password);
     }
     var trainerPassword = builder.Configuration["DEMO_TRAINER_PASSWORD"];
     if (!string.IsNullOrWhiteSpace(trainerPassword))
     {
         var trainer = await db.Accounts.SingleAsync(a => a.Id == "Trainer");
-        if (string.IsNullOrEmpty(trainer.PasswordHash) ||
-            hasher.VerifyHashedPassword(trainer, trainer.PasswordHash, trainerPassword) != PasswordVerificationResult.Success)
+        if (string.IsNullOrEmpty(trainer.PasswordHash))
             trainer.PasswordHash = hasher.HashPassword(trainer, trainerPassword);
     }
     await db.SaveChangesAsync();

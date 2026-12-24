@@ -1,43 +1,59 @@
-using System.Collections.Concurrent;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using FeelGood.Domain;
+using FeelGood.Infrastructure;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 
 namespace FeelGood.API;
 
 public sealed record SessionResult(string Token, string Role, DateTime Expires);
 
-public sealed class AccountSessions(SymmetricSecurityKey key)
+public sealed class AccountSessions(SymmetricSecurityKey key, FeelGoodDb db)
 {
     public const string Issuer = "FeelGood";
-    private sealed record Session(string Account, DateTime Expires);
-    private readonly ConcurrentDictionary<string, Session> sessions = new();
+    private static readonly TimeSpan ActivityInterval = TimeSpan.FromMinutes(5);
 
-    public SessionResult Issue(Account account)
+    public async Task<SessionResult> Issue(Account account, CancellationToken ct)
     {
         var now = DateTime.UtcNow;
-        foreach (var pair in sessions)
-            if (pair.Value.Expires <= now) sessions.TryRemove(pair.Key, out _);
+        await db.AccountSessions.Where(s => s.AccountId == account.Id && s.ExpiresAt <= now).ExecuteDeleteAsync(ct);
 
         var expires = now.AddHours(1);
         var id = Guid.NewGuid().ToString("N");
-        sessions[id] = new(account.Id, expires);
+        db.AccountSessions.Add(new AccountSession { Id = id, AccountId = account.Id, CreatedAt = now, ExpiresAt = expires });
+        account.LastActiveAt = now;
+        await db.SaveChangesAsync(ct);
+
         var token = new JwtSecurityToken(Issuer, Issuer,
             [new(JwtRegisteredClaimNames.Jti, id), new(ClaimTypes.NameIdentifier, account.Id), new(ClaimTypes.Role, account.Role)],
             now, expires, new SigningCredentials(key, SecurityAlgorithms.HmacSha256));
         return new(new JwtSecurityTokenHandler().WriteToken(token), account.Role, expires);
     }
 
-    public bool IsActive(string? id, string? owner) =>
-        id is not null && sessions.TryGetValue(id, out var session) &&
-        session.Account == owner && session.Expires > DateTime.UtcNow;
-
-    public void End(string id) => sessions.TryRemove(id, out _);
-
-    public void EndAll(string owner)
+    public async Task<bool> IsActive(string? id, string? owner, CancellationToken ct)
     {
-        foreach (var pair in sessions)
-            if (pair.Value.Account == owner) sessions.TryRemove(pair.Key, out _);
+        if (id is null || owner is null) return false;
+        var now = DateTime.UtcNow;
+        var session = await db.AccountSessions
+            .Where(s => s.Id == id && s.AccountId == owner && s.EndedAt == null && s.ExpiresAt > now && s.Account.Active)
+            .Select(s => new { s.Account.LastActiveAt }).SingleOrDefaultAsync(ct);
+        if (session is null) return false;
+
+        // Avoid a write on every request.
+        if (session.LastActiveAt is null || session.LastActiveAt < now - ActivityInterval)
+            await db.Accounts.Where(a => a.Id == owner)
+                .ExecuteUpdateAsync(a => a.SetProperty(x => x.LastActiveAt, now), ct);
+        return true;
+    }
+
+    public Task End(string id, CancellationToken ct) => End(db.AccountSessions.Where(s => s.Id == id), ct);
+
+    public Task EndAll(string owner, CancellationToken ct) => End(db.AccountSessions.Where(s => s.AccountId == owner), ct);
+
+    private static Task End(IQueryable<AccountSession> sessions, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        return sessions.Where(s => s.EndedAt == null).ExecuteUpdateAsync(s => s.SetProperty(x => x.EndedAt, now), ct);
     }
 }
