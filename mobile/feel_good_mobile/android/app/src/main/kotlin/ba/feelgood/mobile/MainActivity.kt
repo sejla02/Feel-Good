@@ -1,4 +1,4 @@
-package com.example.feel_good_mobile
+package ba.feelgood.mobile
 
 import io.flutter.embedding.android.FlutterActivity
 

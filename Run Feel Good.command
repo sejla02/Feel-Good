@@ -27,7 +27,7 @@ if [[ ! -e .env ]]; then
         printf '%s\n' "POSTGRES_PASSWORD=$database_password" "JWT_KEY=$signing_key" "RABBITMQ_PASSWORD=$queue_password" \
             'DEMO_ADMIN_PASSWORD=FeelGood-Admin-210211!' \
             'DEMO_MEMBER_PASSWORD=FeelGood-Member-210211!' \
-            'DEMO_TRAINER_PASSWORD=FeelGood-Trainer-210211!' > .env
+            'DEMO_TRAINER_PASSWORD=FeelGood-Trainer-210211!' 'DEMO_DATA=true' > .env
     )
 fi
 

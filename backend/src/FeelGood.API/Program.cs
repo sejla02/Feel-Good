@@ -41,6 +41,7 @@ builder.Services.AddScoped<IWorkouts, WorkoutStore>();
 builder.Services.AddScoped<INutritionPlans, NutritionPlanStore>();
 builder.Services.AddScoped<IProgress, ProgressStore>();
 builder.Services.AddScoped<IActivity, ActivityStore>();
+builder.Services.AddScoped<HomeStore>();
 builder.Services.AddScoped<PaymentStore>();
 builder.Services.AddScoped<IMemberships>(services => services.GetRequiredService<PaymentStore>());
 builder.Services.AddSingleton<IPaymentGateway>(new StripeGateway(
@@ -97,6 +98,9 @@ await using (var scope = app.Services.CreateAsyncScope())
             trainer.PasswordHash = hasher.HashPassword(trainer, trainerPassword);
     }
     await db.SaveChangesAsync();
+    if (bool.TryParse(builder.Configuration["DEMO_DATA"], out var demoData) && demoData)
+        await DemoData.Seed(db, account => hasher.HashPassword(account, account.Role == AccountRoles.Trainer && !string.IsNullOrWhiteSpace(trainerPassword)
+            ? trainerPassword : Require("DEMO_MEMBER_PASSWORD")));
 }
 app.Run();
 

@@ -24,6 +24,8 @@ services:
       DEMO_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:?Set DEMO_ADMIN_PASSWORD}
       DEMO_MEMBER_PASSWORD: ${DEMO_MEMBER_PASSWORD:?Set DEMO_MEMBER_PASSWORD}
       DEMO_TRAINER_PASSWORD: ${DEMO_TRAINER_PASSWORD:-}
+      # "true" adds made-up members, content and activity once.
+      DEMO_DATA: ${DEMO_DATA:-false}
       # Stripe test keys only; payments stay switched off while these are empty.
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}

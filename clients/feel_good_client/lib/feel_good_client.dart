@@ -19,6 +19,7 @@ part 'progress_page.dart';
 part 'accounts_page.dart';
 part 'activity_page.dart';
 part 'content_details.dart';
+part 'home_page.dart';
 part 'membership_page.dart';
 part 'consultations_page.dart';
 part 'notices_page.dart';
@@ -161,6 +162,9 @@ class _CatalogState extends State<_Catalog> {
   bool showDashboard = true;
   String? role;
   bool nutrition = false;
+
+  /// Members start with their overview instead of the catalog.
+  bool home = false;
   int? nutritionTotal;
   final filters = <String, int>{};
   String get catalogRoute =>
@@ -169,6 +173,7 @@ class _CatalogState extends State<_Catalog> {
   void selectCatalog(bool plans) {
     attempt(() async {
       nutrition = plans;
+      home = false;
       showDashboard = false;
       items = [];
       total = 0;
@@ -249,6 +254,7 @@ class _CatalogState extends State<_Catalog> {
     }
     showDashboard = true;
     nutrition = false;
+    home = !widget.admin && role == 'Member';
     search.clear();
     filters.clear();
     if (!widget.admin || role == 'Admin') await load(1);
@@ -263,6 +269,7 @@ class _CatalogState extends State<_Catalog> {
     if (api.token == null) {
       setState(() {});
     } else {
+      statsVersion++;
       await attempt(() => load(page));
     }
   }
@@ -444,14 +451,22 @@ class _CatalogState extends State<_Catalog> {
               Wrap(
                 spacing: 12,
                 children: [
+                  if (role == 'Member')
+                    ChoiceChip(
+                      label: const Text('Početna'),
+                      selected: home,
+                      onSelected: busy
+                          ? null
+                          : (_) => setState(() => home = true),
+                    ),
                   ChoiceChip(
                     label: const Text('Treninzi'),
-                    selected: !nutrition,
+                    selected: !home && !nutrition,
                     onSelected: busy ? null : (_) => selectCatalog(false),
                   ),
                   ChoiceChip(
                     label: const Text('Ishrana'),
-                    selected: nutrition,
+                    selected: !home && nutrition,
                     onSelected: busy ? null : (_) => selectCatalog(true),
                   ),
                   if (role == 'Member')
@@ -535,97 +550,108 @@ class _CatalogState extends State<_Catalog> {
                                   builder: (_) => _ProgressPage(api: api),
                                 ),
                               );
-                              if (mounted) setState(() {});
+                              if (mounted) refreshSession();
                             },
                     ),
                 ],
               ),
-              TextField(
-                controller: search,
-                maxLength: 120,
-                decoration: InputDecoration(
-                  labelText: nutrition
-                      ? 'Pretraži planove ishrane'
-                      : 'Pretraži treninge',
+              if (home)
+                Expanded(
+                  child: _HomeOverview(
+                    api: api,
+                    version: statsVersion,
+                    open: openAndReload,
+                  ),
+                )
+              else ...[
+                TextField(
+                  controller: search,
+                  maxLength: 120,
+                  decoration: InputDecoration(
+                    labelText: nutrition
+                        ? 'Pretraži planove ishrane'
+                        : 'Pretraži treninge',
+                  ),
+                  onSubmitted: (_) => attempt(() => load(1)),
                 ),
-                onSubmitted: (_) => attempt(() => load(1)),
-              ),
-              _catalogFilters(this),
-              FilledButton(
-                onPressed: busy ? null : () => attempt(() => load(1)),
-                child: const Text('Pretraži'),
-              ),
-              if (widget.admin)
-                OutlinedButton(
-                  onPressed: busy ? null : () => edit(),
-                  child: const Text('Novi trening'),
+                _catalogFilters(this),
+                FilledButton(
+                  onPressed: busy ? null : () => attempt(() => load(1)),
+                  child: const Text('Pretraži'),
                 ),
-              Expanded(
-                child: ListView(
+                if (widget.admin)
+                  OutlinedButton(
+                    onPressed: busy ? null : () => edit(),
+                    child: const Text('Novi trening'),
+                  ),
+                Expanded(
+                  child: ListView(
+                    children: [
+                      if (items.isEmpty && !busy)
+                        ListTile(
+                          title: Text(
+                            nutrition
+                                ? 'Nema planova ishrane.'
+                                : 'Nema treninga.',
+                          ),
+                        ),
+                      for (final item in items)
+                        ListTile(
+                          title: Text(item['name'] as String),
+                          subtitle: Text(
+                            "${_contentSummary(item, nutrition)}${item['published'] == false ? ' · Nacrt' : ''}${nutrition ? '\n${_contentStats(item)}' : ''}",
+                          ),
+                          onTap: busy
+                              ? null
+                              : () => attempt(
+                                  () => showWorkout(item['id'] as int),
+                                ),
+                          trailing: widget.admin
+                              ? Wrap(
+                                  children: [
+                                    IconButton(
+                                      tooltip: 'Uredi',
+                                      onPressed: busy ? null : () => edit(item),
+                                      icon: const Icon(Icons.edit),
+                                    ),
+                                    IconButton(
+                                      tooltip: 'Povuci objavu',
+                                      onPressed:
+                                          busy || item['published'] == false
+                                          ? null
+                                          : () => archive(item),
+                                      icon: const Icon(Icons.archive),
+                                    ),
+                                  ],
+                                )
+                              : null,
+                        ),
+                    ],
+                  ),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    if (items.isEmpty && !busy)
-                      ListTile(
-                        title: Text(
-                          nutrition
-                              ? 'Nema planova ishrane.'
-                              : 'Nema treninga.',
-                        ),
-                      ),
-                    for (final item in items)
-                      ListTile(
-                        title: Text(item['name'] as String),
-                        subtitle: Text(
-                          "${_contentSummary(item, nutrition)}${item['published'] == false ? ' · Nacrt' : ''}${nutrition ? '\n${_contentStats(item)}' : ''}",
-                        ),
-                        onTap: busy
-                            ? null
-                            : () =>
-                                  attempt(() => showWorkout(item['id'] as int)),
-                        trailing: widget.admin
-                            ? Wrap(
-                                children: [
-                                  IconButton(
-                                    tooltip: 'Uredi',
-                                    onPressed: busy ? null : () => edit(item),
-                                    icon: const Icon(Icons.edit),
-                                  ),
-                                  IconButton(
-                                    tooltip: 'Povuci objavu',
-                                    onPressed:
-                                        busy || item['published'] == false
-                                        ? null
-                                        : () => archive(item),
-                                    icon: const Icon(Icons.archive),
-                                  ),
-                                ],
-                              )
-                            : null,
-                      ),
+                    TextButton(
+                      onPressed: busy || page == 1
+                          ? null
+                          : () => attempt(() => load(page - 1)),
+                      child: const Text('Prethodna'),
+                    ),
+                    Text(
+                      nutrition
+                          ? 'Stranica $page · $total planova'
+                          : 'Stranica $page · $total treninga',
+                    ),
+                    TextButton(
+                      onPressed: busy || page * 20 >= total
+                          ? null
+                          : () => attempt(() => load(page + 1)),
+                      child: const Text('Sljedeća'),
+                    ),
                   ],
                 ),
-              ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  TextButton(
-                    onPressed: busy || page == 1
-                        ? null
-                        : () => attempt(() => load(page - 1)),
-                    child: const Text('Prethodna'),
-                  ),
-                  Text(
-                    nutrition
-                        ? 'Stranica $page · $total planova'
-                        : 'Stranica $page · $total treninga',
-                  ),
-                  TextButton(
-                    onPressed: busy || page * 20 >= total
-                        ? null
-                        : () => attempt(() => load(page + 1)),
-                    child: const Text('Sljedeća'),
-                  ),
-                ],
-              ),
+              ],
             ],
           ],
         ),

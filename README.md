@@ -1,54 +1,83 @@
 # Feel Good
 
-RSII fitness and wellness application. This initial slice covers demo sign-in
-and administration and browsing of workouts and nutrition plans. The remaining proposal features are
-tracked below.
+Fitness and wellness platform, a seminar project for Razvoj softvera II (FIT
+Mostar). Members use the mobile app; administrators and trainers use the
+desktop app. How recommendations work is described in
+[docs/Sistem-preporuke.md](docs/Sistem-preporuke.md) (Bosnian).
 
-## Double-click on macOS
-
-Open `Run Feel Good.command` in Finder. It creates an owner-only `.env` if
-needed, starts Docker Compose, waits for the API, then launches the Flutter
-desktop app. First startup can take a few minutes. If macOS cannot start
-Docker Desktop, open Docker Desktop manually and retry.
-
-| App | Demo username | Fresh setup password |
+| Part | Technology | Folder |
 | --- | --- | --- |
-| Desktop | admin | `FeelGood-Admin-210211!` |
-| Desktop trainer | trainer | `FeelGood-Trainer-210211!` |
-| Android | member | `FeelGood-Member-210211!` |
+| API | ASP.NET Core, EF Core, PostgreSQL | `backend/src/FeelGood.API` and its layers |
+| Email worker | .NET worker, RabbitMQ | `backend/src/FeelGood.Worker` |
+| Mobile app | Flutter | `mobile/feel_good_mobile` |
+| Desktop app | Flutter | `desktop/feel_good_desktop` |
+| Shared screens | Flutter package | `clients/feel_good_client` |
 
-An existing `.env` keeps its configured passwords. These are local demo
-accounts. To start only the backend, run `./"Run Feel Good.command" api`.
-To launch mobile, start an Android emulator and run
-`./"Run Feel Good.command" android` from the project folder. Stop the local
-backend with `docker compose down` from the project folder.
+## Sign in
 
-## Run the first slice
+| App | Username | Password in a fresh setup |
+| --- | --- | --- |
+| Desktop, administrator | `admin` | `FeelGood-Admin-210211!` |
+| Desktop, trainer | `trainer` | `FeelGood-Trainer-210211!` |
+| Mobile, member | `member` | `FeelGood-Member-210211!` |
 
-Copy .env.example to .env and fill the four values with local demo secrets.
-Use `openssl rand -hex 32` for JWT_KEY and a separate alphanumeric database
-password for POSTGRES_PASSWORD. Start Docker, then run from this folder:
+These are local demo accounts. Their passwords come from `.env` on the first
+start only; changing `.env` later does not change an existing account.
 
-~~~sh
-docker compose up --build
-curl --fail http://127.0.0.1:5080/health
-~~~
+With `DEMO_DATA=true` the first start also adds made-up members `clan1` to
+`clan6` (member password), a second trainer `nutricionist` (trainer password),
+workouts, plans, consultations and progress records. There are no made-up
+payments, because every payment must exist in Stripe too.
 
-The API applies migrations and seeds three workouts and two nutrition plans.
-Use the username `admin` with DEMO_ADMIN_PASSWORD in the desktop app, or
-`member` with DEMO_MEMBER_PASSWORD on Android. The demo accounts are seeded in PostgreSQL, and their passwords are
-set from the environment on the first start only; changing `.env` later does not
-change an existing account. Sessions last one hour and survive an API restart.
+## Start on macOS
+
+Open `Run Feel Good.command` in Finder. It creates `.env` if needed, starts
+Docker Compose, waits for the API and opens the desktop app. The first start
+can take a few minutes. For the mobile app, start an Android emulator and run
+`./"Run Feel Good.command" android`; `./"Run Feel Good.command" api` starts
+only the backend.
+
+## Start on any system
+
+1. Copy `.env.example` to `.env`. Fill `POSTGRES_PASSWORD` (letters and digits),
+   `JWT_KEY` (at least 32 characters) and the three `DEMO_..._PASSWORD` values.
+   The rest can stay empty.
+2. Run `docker compose up -d --build` in this folder.
+3. Check that `http://localhost:5080/health` answers.
+4. Start the apps:
 
 ~~~sh
 cd desktop/feel_good_desktop
-flutter run -d macos --dart-define=API_BASE_URL=http://127.0.0.1:5080
+flutter run -d windows --dart-define=API_BASE_URL=http://127.0.0.1:5080
+
+cd mobile/feel_good_mobile
+flutter run --dart-define=API_BASE_URL=http://10.0.2.2:5080
 ~~~
 
-On Windows use `-d windows`. From the mobile app folder, target an Android
-emulator and use `--dart-define=API_BASE_URL=http://10.0.2.2:5080`. HTTP is
-permitted on Android debug/profile builds for local testing. Serve the
-release API over HTTPS or configure a narrowly scoped evaluation policy.
+`10.0.2.2` is how an Android emulator reaches the computer it runs on. Stop the
+backend with `docker compose down`; the data stays in a Docker volume.
+
+## Release builds
+
+~~~sh
+cd mobile/feel_good_mobile
+flutter build apk --release --dart-define=API_BASE_URL=http://10.0.2.2:5080
+
+cd desktop/feel_good_desktop
+flutter build windows --release --dart-define=API_BASE_URL=http://127.0.0.1:5080
+~~~
+
+The APK is in `build/app/outputs/flutter-apk`, the Windows app in
+`build/windows/x64/runner/Release`. A Windows build needs a Windows computer; on
+macOS use `flutter build macos`. The release APK allows plain HTTP only to
+the emulator's own computer, so any other server needs HTTPS. It is signed with
+the debug key, which is enough for evaluation but not for Google Play.
+
+## What the apps do
+
+After signing in, a member sees **Početna**: today's calories and water, weight
+with this month's change, a week of water, the next consultations and
+recommendations.
 
 On desktop, create and publish a workout. Search for it and open its details
 on mobile. Unpublish it on desktop and reload the mobile catalog. The
@@ -83,8 +112,7 @@ browser. A membership does not renew by itself; buying again adds the days.
 Members can request a refund, and administrators edit prices and decide on
 refunds in **Članarine**.
 
-In **Konsultacije**, the administrator adds a slot for the seeded demo
-trainer. Members can book available slots, review their own bookings and
+In **Konsultacije**, the administrator adds slots for trainers. Members can book available slots, review their own bookings and
 cancel before the slot starts. Slots without bookings can be moved, and
 slots without an active booking can be deleted. Administrators can confirm, reject with a
 reason, cancel or mark completed after the slot ends. Each status change is
@@ -145,6 +173,7 @@ and never touch your own data:
     docker compose --profile test run --rm --build tests
     docker compose --profile test rm -sf test-database test-rabbitmq
 
-## Remaining work
+## Known limits
 
-- Android and Windows release verification, repository and submission.
+- Notices appear only while the app is open; there are no push notifications.
+- The Windows app has not been built yet.
