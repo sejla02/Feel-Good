@@ -311,6 +311,55 @@ namespace FeelGood.Infrastructure.Migrations
                     b.ToTable("ContentRatings");
                 });
 
+            modelBuilder.Entity("FeelGood.Domain.Enrollment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AccountId")
+                        .IsRequired()
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<DateTime?>("EndedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("NutritionPlanId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("WorkoutId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NutritionPlanId");
+
+                    b.HasIndex("WorkoutId");
+
+                    b.HasIndex("AccountId", "NutritionPlanId")
+                        .IsUnique()
+                        .HasFilter("\"Status\" = 1");
+
+                    b.HasIndex("AccountId", "WorkoutId")
+                        .IsUnique()
+                        .HasFilter("\"Status\" = 1");
+
+                    b.ToTable("Enrollments", t =>
+                        {
+                            t.HasCheckConstraint("CK_Enrollment_Content", "(\"WorkoutId\" IS NULL) <> (\"NutritionPlanId\" IS NULL)");
+
+                            t.HasCheckConstraint("CK_Enrollment_Status", "\"Status\" BETWEEN 1 AND 3 AND (\"Status\" = 1) = (\"EndedAt\" IS NULL)");
+                        });
+                });
+
             modelBuilder.Entity("FeelGood.Domain.MemberNotice", b =>
                 {
                     b.Property<int>("Id")
@@ -567,6 +616,57 @@ namespace FeelGood.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("FeelGood.Domain.WorkoutLog", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AccountId")
+                        .IsRequired()
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<int?>("Calories")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date");
+
+                    b.Property<int>("DurationMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("WorkoutId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WorkoutId");
+
+                    b.HasIndex("AccountId", "Day");
+
+                    b.ToTable("WorkoutLogs", t =>
+                        {
+                            t.HasCheckConstraint("CK_WorkoutLog_Calories", "\"Calories\" BETWEEN 1 AND 5000");
+
+                            t.HasCheckConstraint("CK_WorkoutLog_Duration", "\"DurationMinutes\" BETWEEN 1 AND 1440");
+
+                            t.HasCheckConstraint("CK_WorkoutLog_Type", "\"Type\" BETWEEN 1 AND 6");
+                        });
+                });
+
             modelBuilder.Entity("FeelGood.Domain.AccountPhoto", b =>
                 {
                     b.HasOne("FeelGood.Domain.Account", null)
@@ -668,6 +768,29 @@ namespace FeelGood.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("FeelGood.Domain.Enrollment", b =>
+                {
+                    b.HasOne("FeelGood.Domain.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("FeelGood.Domain.NutritionPlan", "NutritionPlan")
+                        .WithMany()
+                        .HasForeignKey("NutritionPlanId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("FeelGood.Domain.Workout", "Workout")
+                        .WithMany()
+                        .HasForeignKey("WorkoutId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("NutritionPlan");
+
+                    b.Navigation("Workout");
+                });
+
             modelBuilder.Entity("FeelGood.Domain.MemberNotice", b =>
                 {
                     b.HasOne("FeelGood.Domain.Account", null)
@@ -702,6 +825,20 @@ namespace FeelGood.Infrastructure.Migrations
                         .HasForeignKey("FeelGood.Domain.RecommendationPreference", "AccountId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("FeelGood.Domain.WorkoutLog", b =>
+                {
+                    b.HasOne("FeelGood.Domain.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("FeelGood.Domain.Workout", null)
+                        .WithMany()
+                        .HasForeignKey("WorkoutId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("FeelGood.Domain.ConsultationBooking", b =>

@@ -16,6 +16,7 @@ public sealed class BosnianValidation : IDisplayMetadataProvider, IValidationMet
         ["MealSchedule"] = "Raspored obroka", ["TrainerId"] = "Trener", ["SlotId"] = "Termin",
         ["Reason"] = "Razlog", ["Body"] = "Poruka", ["Interests"] = "Interesi", ["Score"] = "Ocjena",
         ["Type"] = "Vrsta", ["Difficulty"] = "Nivo", ["DietType"] = "Vrsta ishrane", ["Calories"] = "Kalorije",
+        ["Kind"] = "Vrsta sadržaja", ["ContentId"] = "Sadržaj", ["Day"] = "Datum",
         ["Meals"] = "Obroci", ["ProteinG"] = "Proteini", ["CarbsG"] = "Ugljikohidrati", ["FatG"] = "Masti",
         ["Search"] = "Pretraga", ["Page"] = "Stranica", ["Size"] = "Broj zapisa"
     };

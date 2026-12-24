@@ -5,7 +5,7 @@ namespace FeelGood.Application;
 
 public sealed record WorkoutDto(int Id, string Name, string Description, int DurationMinutes,
     WorkoutType Type, WorkoutDifficulty Difficulty, FitnessGoal? Goal, int? Calories,
-    bool Premium, bool Published, DateTime CreatedAt);
+    bool Premium, bool Published, DateTime CreatedAt, int Enrolled, double? Rating);
 public sealed record WorkoutInput(
     [Required, StringLength(120)] string Name,
     [Required, StringLength(4000)] string Description,

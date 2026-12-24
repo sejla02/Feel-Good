@@ -42,10 +42,19 @@ String _contentSummary(Json item, bool nutrition) => [
   if (item['premium'] == true) 'Premium',
 ].join(' · ');
 
+String _contentStats(Json item) => [
+  'Upisano: ${item['enrolled']}',
+  if (item['rating'] case final num rating)
+    'Ocjena: ${rating.toStringAsFixed(1).replaceFirst('.', ',')} / 5'
+  else
+    'Bez ocjena',
+].join(' · ');
+
 String _contentDetails(Json data, bool nutrition) {
   final meals = nutrition ? (data['meals'] as List).cast<Json>() : <Json>[];
   return [
     _contentSummary(data, nutrition),
+    _contentStats(data),
     if (data['calories'] != null)
       'Procijenjena potrošnja: ${data['calories']} kcal',
     '\n${data['description']}',

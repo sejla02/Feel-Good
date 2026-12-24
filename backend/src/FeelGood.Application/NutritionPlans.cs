@@ -12,6 +12,7 @@ public sealed record MealInput(
     [Range(0.0, 500.0)] decimal FatG);
 public sealed record NutritionPlanDto(int Id, string Name, string Description, int DurationDays, int DailyCalories,
     string MealSchedule, DietType DietType, FitnessGoal? Goal, bool Premium, bool Published, DateTime CreatedAt,
+    int Enrolled, double? Rating,
     IReadOnlyList<MealDto> Meals);
 /// <param name="Meals">Replaces all meals of the plan; when omitted, existing meals stay unchanged.</param>
 public sealed record NutritionPlanInput(

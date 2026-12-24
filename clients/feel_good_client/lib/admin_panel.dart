@@ -492,7 +492,7 @@ Widget _workoutCard(_CatalogState state, Json item) {
               ),
               const SizedBox(height: 6),
               Text(
-                _contentSummary(item, state.nutrition),
+                '${_contentSummary(item, state.nutrition)}\n${_contentStats(item)}',
                 style: const TextStyle(color: _muted),
               ),
               const SizedBox(height: 8),

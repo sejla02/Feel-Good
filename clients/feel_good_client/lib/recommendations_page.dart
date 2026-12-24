@@ -1,26 +1,38 @@
 part of 'feel_good_client.dart';
 
-Future<void> _showCatalogDetails(
+enum _DetailsAction { start, log }
+
+/// Returns whether the member rated or started the content.
+Future<bool> _showCatalogDetails(
   BuildContext context, {
   required Api api,
   required int id,
   required bool nutrition,
-  required bool canRate,
+  required bool member,
 }) async {
-  final data = await api.send(
-    'GET',
-    '/api/${nutrition ? 'nutrition-plans' : 'workouts'}/$id',
-  );
-  if (!context.mounted) return;
-  final score = await showDialog<int>(
+  final kind = nutrition ? 'Nutrition' : 'Workout';
+  final [data, ...enrollments] = await Future.wait([
+    api.send('GET', '/api/${nutrition ? 'nutrition-plans' : 'workouts'}/$id'),
+    if (member)
+      api.send(
+        'GET',
+        '$_activityPath/enrollments?active=true&kind=$kind&contentId=$id',
+      ),
+  ]);
+  if (!context.mounted) return false;
+  final following = member && enrollments.single['total'] as int > 0;
+  // An int is a rating.
+  final choice = await showDialog<Object>(
     context: context,
     builder: (context) => AlertDialog(
       title: Text(data['name'] as String),
       content: SingleChildScrollView(
-        child: Text(_contentDetails(data, nutrition)),
+        child: Text(
+          '${_contentDetails(data, nutrition)}${following ? '\n\nPratite ovaj program.' : ''}',
+        ),
       ),
       actions: [
-        if (canRate)
+        if (member)
           PopupMenuButton<int>(
             tooltip: 'Ocijeni sadržaj',
             child: const Padding(
@@ -37,20 +49,51 @@ Future<void> _showCatalogDetails(
           onPressed: () => Navigator.pop(context),
           child: const Text('Nazad'),
         ),
+        if (member && !following)
+          FilledButton(
+            onPressed: () => Navigator.pop(context, _DetailsAction.start),
+            child: const Text('Započni'),
+          ),
+        if (following && !nutrition)
+          FilledButton(
+            onPressed: () => Navigator.pop(context, _DetailsAction.log),
+            child: const Text('Zabilježi'),
+          ),
       ],
     ),
   );
-  if (score == null) return;
-  await api.send(
-    'PUT',
-    '/api/me/recommendations/ratings/${nutrition ? 'Nutrition' : 'Workout'}/$id',
-    {'score': score},
-  );
+  if (choice == null || !context.mounted) return false;
+  final String message;
+  switch (choice) {
+    case _DetailsAction.start:
+      await api.send('POST', '$_activityPath/enrollments', {
+        'kind': nutrition ? 2 : 1,
+        'contentId': id,
+      });
+      message = 'Program je dodan u Aktivnost.';
+    case _DetailsAction.log:
+      final saved = await _logWorkout(
+        context,
+        api,
+        workoutId: id,
+        name: data['name'] as String,
+        minutes: data['durationMinutes'] as int,
+        calories: data['calories'] as int?,
+      );
+      if (!saved) return false;
+      message = 'Trening je zabilježen.';
+    default:
+      await api.send('PUT', '/api/me/recommendations/ratings/$kind/$id', {
+        'score': choice,
+      });
+      message = 'Ocjena je sačuvana.';
+  }
   if (context.mounted) {
     ScaffoldMessenger.of(
       context,
-    ).showSnackBar(const SnackBar(content: Text('Ocjena je sačuvana.')));
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
+  return true;
 }
 
 class _RecommendationsPage extends StatefulWidget {
@@ -157,7 +200,7 @@ class _RecommendationsPageState extends State<_RecommendationsPage> {
                             api: widget.api,
                             id: item['id'] as int,
                             nutrition: item['kind'] == 2,
-                            canRate: true,
+                            member: true,
                           );
                           if (mounted) await load();
                         }),

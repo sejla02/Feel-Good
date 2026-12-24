@@ -15,6 +15,7 @@ import 'package:printing/printing.dart';
 part 'admin_panel.dart';
 part 'progress_page.dart';
 part 'accounts_page.dart';
+part 'activity_page.dart';
 part 'content_details.dart';
 part 'consultations_page.dart';
 part 'notices_page.dart';
@@ -246,13 +247,16 @@ class _CatalogState extends State<_Catalog> {
     if (!widget.admin || role == 'Admin') await load(1);
   }
 
-  Future<void> showWorkout(int id) => _showCatalogDetails(
-    context,
-    api: api,
-    id: id,
-    nutrition: nutrition,
-    canRate: role == 'Member',
-  );
+  Future<void> showWorkout(int id) async {
+    final changed = await _showCatalogDetails(
+      context,
+      api: api,
+      id: id,
+      nutrition: nutrition,
+      member: role == 'Member',
+    );
+    if (changed && mounted) await load(page);
+  }
 
   Future<void> edit([Json? item]) async {
     final input = await showDialog<Json>(
@@ -481,6 +485,26 @@ class _CatalogState extends State<_Catalog> {
                   ),
                   if (role == 'Member')
                     ActionChip(
+                      avatar: const Icon(Icons.directions_run, size: 18),
+                      label: const Text('Aktivnost'),
+                      onPressed: busy
+                          ? null
+                          : () async {
+                              await Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => _ActivityPage(api: api),
+                                ),
+                              );
+                              if (!mounted) return;
+                              if (api.token == null) {
+                                setState(() {});
+                              } else {
+                                await attempt(() => load(page));
+                              }
+                            },
+                    ),
+                  if (role == 'Member')
+                    ActionChip(
                       avatar: const Icon(Icons.insights, size: 18),
                       label: const Text('Napredak'),
                       onPressed: busy
@@ -531,7 +555,7 @@ class _CatalogState extends State<_Catalog> {
                       ListTile(
                         title: Text(item['name'] as String),
                         subtitle: Text(
-                          "${_contentSummary(item, nutrition)}${item['published'] == false ? ' · Nacrt' : ''}",
+                          "${_contentSummary(item, nutrition)}${item['published'] == false ? ' · Nacrt' : ''}${nutrition ? '\n${_contentStats(item)}' : ''}",
                         ),
                         onTap: busy
                             ? null

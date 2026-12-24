@@ -7,9 +7,11 @@ namespace FeelGood.Infrastructure;
 
 public sealed class NutritionPlanStore(FeelGoodDb db) : INutritionPlans
 {
-    private static readonly Expression<Func<NutritionPlan, NutritionPlanDto>> Project =
+    private Expression<Func<NutritionPlan, NutritionPlanDto>> Project =>
         x => new(x.Id, x.Name, x.Description, x.DurationDays, x.DailyCalories, x.MealSchedule, x.DietType, x.Goal,
             x.Premium, x.Published, x.CreatedAt,
+            db.Enrollments.Count(e => e.NutritionPlanId == x.Id && e.Status == EnrollmentStatus.Active),
+            db.ContentRatings.Where(r => r.NutritionPlanId == x.Id).Average(r => (double?)r.Score),
             x.Meals.OrderBy(m => m.Position)
                 .Select(m => new MealDto(m.Name, m.Calories, m.ProteinG, m.CarbsG, m.FatG)).ToList());
 

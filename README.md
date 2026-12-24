@@ -66,6 +66,10 @@ member demo login always opens the same account. The desktop **Korisnici**
 page supports search by name, username and email and lets administrators
 activate or deactivate member accounts.
 
+Members choose **Započni** in the details of a workout or nutrition plan to
+follow it. **Aktivnost** shows followed programs, logged workouts, monthly
+totals and minutes for the current week.
+
 In **Konsultacije**, the administrator adds a slot for the seeded demo
 trainer. Members can book available slots, review their own bookings and
 cancel before the slot starts. Administrators can confirm, reject with a
@@ -97,7 +101,7 @@ and never touch your own data:
 - Password change and email password reset.
 - RabbitMQ, separate email worker and delivery tests. The worker project in
   the solution is currently a scaffold and is not part of Compose.
-- Structured meals, nutritional breakdown, workout completion history and notifications for other events.
+- Notifications for other events.
 - Stripe test payments, refunds and premium entitlements.
 - Extend recommendation signals with activity history and approved profile attributes; add moderation and further dashboard metrics. The transaction report depends on payment data.
 - Android and Windows release verification, repository and submission.

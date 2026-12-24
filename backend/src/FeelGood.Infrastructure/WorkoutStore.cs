@@ -21,6 +21,8 @@ public sealed class FeelGoodDb(DbContextOptions<FeelGoodDb> options) : DbContext
     public DbSet<AccountSession> AccountSessions => Set<AccountSession>();
     public DbSet<ProgressEntry> ProgressEntries => Set<ProgressEntry>();
     public DbSet<Workout> Workouts => Set<Workout>();
+    public DbSet<Enrollment> Enrollments => Set<Enrollment>();
+    public DbSet<WorkoutLog> WorkoutLogs => Set<WorkoutLog>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -137,6 +139,33 @@ public sealed class FeelGoodDb(DbContextOptions<FeelGoodDb> options) : DbContext
                 t.HasCheckConstraint("CK_NutritionPlan_Goal", "\"Goal\" BETWEEN 1 AND 4");
             });
         });
+        model.Entity<Enrollment>(enrollment =>
+        {
+            enrollment.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Restrict);
+            enrollment.HasOne(x => x.Workout).WithMany().HasForeignKey(x => x.WorkoutId).OnDelete(DeleteBehavior.Restrict);
+            enrollment.HasOne(x => x.NutritionPlan).WithMany().HasForeignKey(x => x.NutritionPlanId).OnDelete(DeleteBehavior.Restrict);
+            enrollment.HasIndex(x => new { x.AccountId, x.WorkoutId }).IsUnique().HasFilter("\"Status\" = 1");
+            enrollment.HasIndex(x => new { x.AccountId, x.NutritionPlanId }).IsUnique().HasFilter("\"Status\" = 1");
+            enrollment.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Enrollment_Content", "(\"WorkoutId\" IS NULL) <> (\"NutritionPlanId\" IS NULL)");
+                t.HasCheckConstraint("CK_Enrollment_Status",
+                    "\"Status\" BETWEEN 1 AND 3 AND (\"Status\" = 1) = (\"EndedAt\" IS NULL)");
+            });
+        });
+        model.Entity<WorkoutLog>(log =>
+        {
+            log.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Restrict);
+            log.HasOne<Workout>().WithMany().HasForeignKey(x => x.WorkoutId).OnDelete(DeleteBehavior.Restrict);
+            log.Property(x => x.Name).HasMaxLength(120);
+            log.HasIndex(x => new { x.AccountId, x.Day });
+            log.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_WorkoutLog_Type", "\"Type\" BETWEEN 1 AND 6");
+                t.HasCheckConstraint("CK_WorkoutLog_Duration", "\"DurationMinutes\" BETWEEN 1 AND 1440");
+                t.HasCheckConstraint("CK_WorkoutLog_Calories", "\"Calories\" BETWEEN 1 AND 5000");
+            });
+        });
         model.Entity<NutritionMeal>(meal =>
         {
             meal.Property(x => x.Name).HasMaxLength(120).IsRequired();
@@ -155,9 +184,11 @@ public sealed class FeelGoodDb(DbContextOptions<FeelGoodDb> options) : DbContext
 
 public sealed class WorkoutStore(FeelGoodDb db) : IWorkouts
 {
-    private static readonly Expression<Func<Workout, WorkoutDto>> Project =
+    private Expression<Func<Workout, WorkoutDto>> Project =>
         x => new(x.Id, x.Name, x.Description, x.DurationMinutes, x.Type, x.Difficulty, x.Goal, x.Calories,
-            x.Premium, x.Published, x.CreatedAt);
+            x.Premium, x.Published, x.CreatedAt,
+            db.Enrollments.Count(e => e.WorkoutId == x.Id && e.Status == EnrollmentStatus.Active),
+            db.ContentRatings.Where(r => r.WorkoutId == x.Id).Average(r => (double?)r.Score));
 
     private IQueryable<Workout> Visible(bool includeDrafts) =>
         db.Workouts.AsNoTracking().Where(x => x.DeletedAt == null && (includeDrafts || x.Published));

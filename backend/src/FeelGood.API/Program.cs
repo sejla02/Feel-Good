@@ -35,6 +35,7 @@ builder.Services.AddDbContext<FeelGoodDb>(options => options.UseNpgsql(Require("
 builder.Services.AddScoped<IWorkouts, WorkoutStore>();
 builder.Services.AddScoped<INutritionPlans, NutritionPlanStore>();
 builder.Services.AddScoped<IProgress, ProgressStore>();
+builder.Services.AddScoped<IActivity, ActivityStore>();
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
 {
     options.TokenValidationParameters = new()
