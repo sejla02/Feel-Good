@@ -70,6 +70,12 @@ Members choose **Započni** in the details of a workout or nutrition plan to
 follow it. **Aktivnost** shows followed programs, logged workouts, monthly
 totals and minutes for the current week.
 
+Workouts and plans marked **Premium** show their details only to members with a
+membership. Members buy one in **Članarina** and pay on Stripe's page in the
+browser. A membership does not renew by itself; buying again adds the days.
+Members can request a refund, and administrators edit prices and decide on
+refunds in **Članarine**.
+
 In **Konsultacije**, the administrator adds a slot for the seeded demo
 trainer. Members can book available slots, review their own bookings and
 cancel before the slot starts. Administrators can confirm, reject with a
@@ -88,6 +94,20 @@ in its details. Recommendations compare words in content with saved interests
 and highly rated content. The explanation identifies the leading signal.
 When there is no match, average rating and rating count influence the order.
 
+## Turn on Stripe test payments
+
+Payments stay switched off until `.env` contains a Stripe **test** secret key
+(`sk_test_...`); live keys are refused. Never commit `.env`.
+
+1. Copy the test secret key from the Stripe dashboard to `STRIPE_SECRET_KEY`.
+2. Restart with `docker compose up -d --build`.
+3. Pay with Stripe's test card `4242 4242 4242 4242`, any future date and any CVC.
+
+The app asks Stripe for the result when the member returns to it, so a webhook
+is optional locally. To receive webhooks as well, run
+`stripe listen --forward-to localhost:5080/api/stripe/webhook` and copy the
+printed `whsec_...` value to `STRIPE_WEBHOOK_SECRET`.
+
 ## Run the tests
 
 The tests run the real API against a temporary PostgreSQL database in Docker
@@ -102,6 +122,5 @@ and never touch your own data:
 - RabbitMQ, separate email worker and delivery tests. The worker project in
   the solution is currently a scaffold and is not part of Compose.
 - Notifications for other events.
-- Stripe test payments, refunds and premium entitlements.
-- Extend recommendation signals with activity history and approved profile attributes; add moderation and further dashboard metrics. The transaction report depends on payment data.
+- Extend recommendation signals with activity history and approved profile attributes; add moderation and further dashboard metrics. Add the transaction report.
 - Android and Windows release verification, repository and submission.

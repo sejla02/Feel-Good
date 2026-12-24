@@ -5,7 +5,12 @@ namespace FeelGood.Application;
 
 public sealed record WorkoutDto(int Id, string Name, string Description, int DurationMinutes,
     WorkoutType Type, WorkoutDifficulty Difficulty, FitnessGoal? Goal, int? Calories,
-    bool Premium, bool Published, DateTime CreatedAt, int Enrolled, double? Rating);
+    bool Premium, bool Published, DateTime CreatedAt, int Enrolled, double? Rating)
+{
+    /// <summary>Premium content shown to a member without a membership; the details are left out.</summary>
+    public bool Locked { get; init; }
+    public WorkoutDto Lock() => this with { Description = "", Calories = null, Locked = true };
+}
 public sealed record WorkoutInput(
     [Required, StringLength(120)] string Name,
     [Required, StringLength(4000)] string Description,

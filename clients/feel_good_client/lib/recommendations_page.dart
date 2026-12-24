@@ -1,6 +1,6 @@
 part of 'feel_good_client.dart';
 
-enum _DetailsAction { start, log }
+enum _DetailsAction { start, log, premium }
 
 /// Returns whether the member rated or started the content.
 Future<bool> _showCatalogDetails(
@@ -49,7 +49,12 @@ Future<bool> _showCatalogDetails(
           onPressed: () => Navigator.pop(context),
           child: const Text('Nazad'),
         ),
-        if (member && !following)
+        if (member && !following && data['locked'] == true)
+          FilledButton(
+            onPressed: () => Navigator.pop(context, _DetailsAction.premium),
+            child: const Text('Članarina'),
+          )
+        else if (member && !following)
           FilledButton(
             onPressed: () => Navigator.pop(context, _DetailsAction.start),
             child: const Text('Započni'),
@@ -65,6 +70,11 @@ Future<bool> _showCatalogDetails(
   if (choice == null || !context.mounted) return false;
   final String message;
   switch (choice) {
+    case _DetailsAction.premium:
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => _MembershipPage(api: api)),
+      );
+      return true;
     case _DetailsAction.start:
       await api.send('POST', '$_activityPath/enrollments', {
         'kind': nutrition ? 2 : 1,

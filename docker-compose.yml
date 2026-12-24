@@ -24,6 +24,9 @@ services:
       DEMO_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:?Set DEMO_ADMIN_PASSWORD}
       DEMO_MEMBER_PASSWORD: ${DEMO_MEMBER_PASSWORD:?Set DEMO_MEMBER_PASSWORD}
       DEMO_TRAINER_PASSWORD: ${DEMO_TRAINER_PASSWORD:-}
+      # Stripe test keys only; payments stay switched off while these are empty.
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
     depends_on:
       database:
         condition: service_healthy

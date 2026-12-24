@@ -17,6 +17,7 @@ public sealed class BosnianValidation : IDisplayMetadataProvider, IValidationMet
         ["Reason"] = "Razlog", ["Body"] = "Poruka", ["Interests"] = "Interesi", ["Score"] = "Ocjena",
         ["Type"] = "Vrsta", ["Difficulty"] = "Nivo", ["DietType"] = "Vrsta ishrane", ["Calories"] = "Kalorije",
         ["Kind"] = "Vrsta sadržaja", ["ContentId"] = "Sadržaj", ["Day"] = "Datum",
+        ["Price"] = "Cijena", ["Note"] = "Napomena", ["PlanId"] = "Članarina",
         ["Meals"] = "Obroci", ["ProteinG"] = "Proteini", ["CarbsG"] = "Ugljikohidrati", ["FatG"] = "Masti",
         ["Search"] = "Pretraga", ["Page"] = "Stranica", ["Size"] = "Broj zapisa"
     };

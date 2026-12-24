@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
 using FeelGood.Application;
 using FeelGood.Domain;
 using Microsoft.AspNetCore.Authorization;
@@ -7,16 +8,23 @@ using Microsoft.AspNetCore.Mvc;
 namespace FeelGood.API.Controllers;
 
 [ApiController, Authorize, Route("api/workouts")]
-public sealed class WorkoutsController(IWorkouts workouts) : ControllerBase
+public sealed class WorkoutsController(IWorkouts workouts, IMemberships memberships) : ControllerBase
 {
     private const string Admin = "Admin";
 
+    private async Task<bool> SeesPremium(CancellationToken ct) => !User.IsInRole(AccountRoles.Member) ||
+        await memberships.HasPremium(User.FindFirstValue(ClaimTypes.NameIdentifier)!, ct);
+
     [HttpGet]
-    public Task<Page<WorkoutDto>> List([StringLength(120)] string? search = null,
+    public async Task<Page<WorkoutDto>> List([StringLength(120)] string? search = null,
         WorkoutType? type = null, WorkoutDifficulty? difficulty = null, FitnessGoal? goal = null,
         [Range(1, 1000000)] int page = 1, [Range(1, 100)] int size = 20,
-        CancellationToken ct = default) =>
-        workouts.List(new(search, type, difficulty, goal), page, size, User.IsInRole(Admin), ct);
+        CancellationToken ct = default)
+    {
+        var result = await workouts.List(new(search, type, difficulty, goal), page, size, User.IsInRole(Admin), ct);
+        return result.Items.Any(x => x.Premium) && !await SeesPremium(ct)
+            ? result with { Items = result.Items.Select(x => x.Premium ? x.Lock() : x).ToList() } : result;
+    }
 
     [HttpGet("summary"), Authorize(Roles = Admin)]
     public async Task<IActionResult> Summary(CancellationToken ct)
@@ -30,7 +38,8 @@ public sealed class WorkoutsController(IWorkouts workouts) : ControllerBase
     public async Task<ActionResult<WorkoutDto>> Get(int id, CancellationToken ct)
     {
         var workout = await workouts.Get(id, User.IsInRole(Admin), ct);
-        return workout is null ? NotFound() : Ok(workout);
+        if (workout is null) return NotFound();
+        return Ok(workout.Premium && !await SeesPremium(ct) ? workout.Lock() : workout);
     }
 
     [HttpPost, Authorize(Roles = Admin)]

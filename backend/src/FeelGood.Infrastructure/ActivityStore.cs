@@ -6,7 +6,7 @@ using Npgsql;
 
 namespace FeelGood.Infrastructure;
 
-public sealed class ActivityStore(FeelGoodDb db) : IActivity
+public sealed class ActivityStore(FeelGoodDb db, IMemberships memberships) : IActivity
 {
     private static readonly Expression<Func<WorkoutLog, WorkoutLogDto>> ProjectLog =
         x => new(x.Id, x.WorkoutId, x.Name, x.Type, x.Day, x.DurationMinutes, x.Calories);
@@ -50,10 +50,12 @@ public sealed class ActivityStore(FeelGoodDb db) : IActivity
     public async Task<(EnrollmentResult Result, int Id)> Enroll(string owner, EnrollInput input, CancellationToken ct)
     {
         var workout = input.Kind == CatalogKind.Workout;
-        var available = workout
-            ? await db.Workouts.AnyAsync(x => x.Id == input.ContentId && x.Published && x.DeletedAt == null, ct)
-            : await db.NutritionPlans.AnyAsync(x => x.Id == input.ContentId && x.Published && x.DeletedAt == null, ct);
-        if (!available) return (EnrollmentResult.NotFound, 0);
+        var content = workout
+            ? db.Workouts.Where(x => x.Id == input.ContentId && x.Published && x.DeletedAt == null).Select(x => (bool?)x.Premium)
+            : db.NutritionPlans.Where(x => x.Id == input.ContentId && x.Published && x.DeletedAt == null).Select(x => (bool?)x.Premium);
+        var premium = await content.SingleOrDefaultAsync(ct);
+        if (premium is null) return (EnrollmentResult.NotFound, 0);
+        if (premium.Value && !await memberships.HasPremium(owner, ct)) return (EnrollmentResult.PremiumRequired, 0);
 
         var enrollment = new Enrollment
         {
@@ -96,8 +98,9 @@ public sealed class ActivityStore(FeelGoodDb db) : IActivity
         var type = input.Type ?? WorkoutType.Other;
         if (input.WorkoutId is { } workoutId)
         {
-            // Members may finish a workout they follow even after it was unpublished.
-            var workout = await db.Workouts.Where(x => x.Id == workoutId && x.DeletedAt == null && (x.Published ||
+            var premium = await memberships.HasPremium(owner, ct);
+            // Members may finish a workout they follow even after it was unpublished or their membership ended.
+            var workout = await db.Workouts.Where(x => x.Id == workoutId && x.DeletedAt == null && (x.Published && (premium || !x.Premium) ||
                     db.Enrollments.Any(e => e.WorkoutId == x.Id && e.AccountId == owner && e.Status == EnrollmentStatus.Active)))
                 .Select(x => new { x.Name, x.Type }).SingleOrDefaultAsync(ct);
             if (workout is null) return null;

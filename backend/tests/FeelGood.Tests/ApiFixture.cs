@@ -1,8 +1,10 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using FeelGood.Application;
 using FeelGood.Infrastructure;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -15,6 +17,9 @@ public sealed class ApiFixture : IAsyncLifetime
     public const string AdminPassword = "Test-Admin-Password-1";
     public const string MemberPassword = "Test-Member-Password-1";
     public const string TrainerPassword = "Test-Trainer-Password-1";
+
+    /// <summary>Takes the place of Stripe in every test.</summary>
+    public static FakeGateway Gateway { get; } = new();
 
     public WebApplicationFactory<Program> Api { get; private set; } = null!;
 
@@ -34,7 +39,8 @@ public sealed class ApiFixture : IAsyncLifetime
 
     public static WebApplicationFactory<Program> Start()
     {
-        var api = new WebApplicationFactory<Program>();
+        var api = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.AddSingleton<IPaymentGateway>(Gateway)));
         _ = api.Server;
         return api;
     }

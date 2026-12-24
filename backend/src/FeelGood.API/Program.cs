@@ -36,6 +36,10 @@ builder.Services.AddScoped<IWorkouts, WorkoutStore>();
 builder.Services.AddScoped<INutritionPlans, NutritionPlanStore>();
 builder.Services.AddScoped<IProgress, ProgressStore>();
 builder.Services.AddScoped<IActivity, ActivityStore>();
+builder.Services.AddScoped<PaymentStore>();
+builder.Services.AddScoped<IMemberships>(services => services.GetRequiredService<PaymentStore>());
+builder.Services.AddSingleton<IPaymentGateway>(new StripeGateway(
+    builder.Configuration["STRIPE_SECRET_KEY"], builder.Configuration["STRIPE_WEBHOOK_SECRET"]));
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
 {
     options.TokenValidationParameters = new()

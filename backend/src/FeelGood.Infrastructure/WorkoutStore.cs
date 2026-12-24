@@ -23,6 +23,11 @@ public sealed class FeelGoodDb(DbContextOptions<FeelGoodDb> options) : DbContext
     public DbSet<Workout> Workouts => Set<Workout>();
     public DbSet<Enrollment> Enrollments => Set<Enrollment>();
     public DbSet<WorkoutLog> WorkoutLogs => Set<WorkoutLog>();
+    public DbSet<MembershipPlan> MembershipPlans => Set<MembershipPlan>();
+    public DbSet<Payment> Payments => Set<Payment>();
+    public DbSet<Membership> Memberships => Set<Membership>();
+    public DbSet<RefundRequest> RefundRequests => Set<RefundRequest>();
+    public DbSet<StripeEvent> StripeEvents => Set<StripeEvent>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -165,6 +170,53 @@ public sealed class FeelGoodDb(DbContextOptions<FeelGoodDb> options) : DbContext
                 t.HasCheckConstraint("CK_WorkoutLog_Duration", "\"DurationMinutes\" BETWEEN 1 AND 1440");
                 t.HasCheckConstraint("CK_WorkoutLog_Calories", "\"Calories\" BETWEEN 1 AND 5000");
             });
+        });
+        model.Entity<MembershipPlan>(plan =>
+        {
+            plan.Property(x => x.Name).HasMaxLength(120);
+            plan.Property(x => x.Description).HasMaxLength(1000);
+            plan.Property(x => x.Price).HasPrecision(10, 2);
+            plan.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_MembershipPlan_Price", "\"Price\" BETWEEN 1 AND 10000");
+                t.HasCheckConstraint("CK_MembershipPlan_Duration", "\"DurationDays\" BETWEEN 1 AND 365");
+            });
+        });
+        model.Entity<Payment>(payment =>
+        {
+            payment.HasOne(x => x.Account).WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Restrict);
+            payment.HasOne<MembershipPlan>().WithMany().HasForeignKey(x => x.MembershipPlanId).OnDelete(DeleteBehavior.Restrict);
+            payment.Property(x => x.PlanName).HasMaxLength(120);
+            payment.Property(x => x.Amount).HasPrecision(10, 2);
+            payment.Property(x => x.Currency).HasMaxLength(3);
+            payment.Property(x => x.StripeSessionId).HasMaxLength(255);
+            payment.Property(x => x.StripePaymentIntentId).HasMaxLength(255);
+            payment.HasIndex(x => x.StripeSessionId).IsUnique();
+            payment.HasIndex(x => x.StripePaymentIntentId).IsUnique();
+            payment.ToTable(t => t.HasCheckConstraint("CK_Payment_Status",
+                "\"Status\" BETWEEN 1 AND 4 AND (\"Status\" IN (2,4)) = (\"PaidAt\" IS NOT NULL)"));
+        });
+        model.Entity<Membership>(membership =>
+        {
+            membership.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Restrict);
+            membership.HasOne<Payment>().WithOne().HasForeignKey<Membership>(x => x.PaymentId).OnDelete(DeleteBehavior.Restrict);
+            membership.HasIndex(x => new { x.AccountId, x.EndsAt });
+            membership.ToTable(t => t.HasCheckConstraint("CK_Membership_Period", "\"EndsAt\" > \"StartsAt\""));
+        });
+        model.Entity<RefundRequest>(refund =>
+        {
+            refund.HasOne<Payment>().WithMany(x => x.Refunds).HasForeignKey(x => x.PaymentId).OnDelete(DeleteBehavior.Restrict);
+            refund.HasOne<Account>().WithMany().HasForeignKey(x => x.ResolvedById).OnDelete(DeleteBehavior.Restrict);
+            refund.Property(x => x.Reason).HasMaxLength(500);
+            refund.Property(x => x.AdminNote).HasMaxLength(500);
+            refund.Property(x => x.StripeRefundId).HasMaxLength(255);
+            refund.HasIndex(x => x.PaymentId).IsUnique().HasFilter("\"Status\" IN (1,2)");
+            refund.ToTable(t => t.HasCheckConstraint("CK_RefundRequest_Status", "\"Status\" BETWEEN 1 AND 3"));
+        });
+        model.Entity<StripeEvent>(received =>
+        {
+            received.Property(x => x.Id).HasMaxLength(255);
+            received.Property(x => x.Type).HasMaxLength(120);
         });
         model.Entity<NutritionMeal>(meal =>
         {

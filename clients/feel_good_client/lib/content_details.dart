@@ -57,8 +57,12 @@ String _contentDetails(Json data, bool nutrition) {
     _contentStats(data),
     if (data['calories'] != null)
       'Procijenjena potrošnja: ${data['calories']} kcal',
-    '\n${data['description']}',
-    if (nutrition) '\nObroci\n${data['mealSchedule']}',
+    if (data['locked'] == true)
+      '\nDetalji su dostupni uz Premium članarinu.'
+    else
+      '\n${data['description']}',
+    if (nutrition && data['locked'] != true)
+      '\nObroci\n${data['mealSchedule']}',
     if (meals.isNotEmpty) '\nNutritivne vrijednosti',
     for (final meal in meals)
       '${meal['name']}\n${meal['calories']} kcal · proteini ${_amount(meal['proteinG'])} g · '

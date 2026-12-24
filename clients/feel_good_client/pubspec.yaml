@@ -11,6 +11,7 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   file_selector: ^1.1.0
+  url_launcher: ^6.3.3
 
 flutter:
   assets:

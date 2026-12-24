@@ -106,6 +106,14 @@ Widget _adminPanel(_CatalogState state, BuildContext context) {
                       );
                       if (state.mounted) state.refreshSession();
                     }),
+                    nav('Članarine', Icons.credit_card, false, () async {
+                      await Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => _AdminPayments(api: state.api),
+                        ),
+                      );
+                      if (state.mounted) state.refreshSession();
+                    }),
                     nav(
                       'Izvještaji',
                       Icons.picture_as_pdf_outlined,

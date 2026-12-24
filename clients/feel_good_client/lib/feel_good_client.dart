@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -17,6 +18,7 @@ part 'progress_page.dart';
 part 'accounts_page.dart';
 part 'activity_page.dart';
 part 'content_details.dart';
+part 'membership_page.dart';
 part 'consultations_page.dart';
 part 'notices_page.dart';
 part 'reports_page.dart';
@@ -245,6 +247,19 @@ class _CatalogState extends State<_Catalog> {
     search.clear();
     filters.clear();
     if (!widget.admin || role == 'Admin') await load(1);
+  }
+
+  /// Opens a page whose changes can affect the list below it.
+  Future<void> openAndReload(Widget content) async {
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => content));
+    if (!mounted) return;
+    if (api.token == null) {
+      setState(() {});
+    } else {
+      await attempt(() => load(page));
+    }
   }
 
   Future<void> showWorkout(int id) async {
@@ -485,23 +500,19 @@ class _CatalogState extends State<_Catalog> {
                   ),
                   if (role == 'Member')
                     ActionChip(
+                      avatar: const Icon(Icons.workspace_premium, size: 18),
+                      label: const Text('Članarina'),
+                      onPressed: busy
+                          ? null
+                          : () => openAndReload(_MembershipPage(api: api)),
+                    ),
+                  if (role == 'Member')
+                    ActionChip(
                       avatar: const Icon(Icons.directions_run, size: 18),
                       label: const Text('Aktivnost'),
                       onPressed: busy
                           ? null
-                          : () async {
-                              await Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => _ActivityPage(api: api),
-                                ),
-                              );
-                              if (!mounted) return;
-                              if (api.token == null) {
-                                setState(() {});
-                              } else {
-                                await attempt(() => load(page));
-                              }
-                            },
+                          : () => openAndReload(_ActivityPage(api: api)),
                     ),
                   if (role == 'Member')
                     ActionChip(

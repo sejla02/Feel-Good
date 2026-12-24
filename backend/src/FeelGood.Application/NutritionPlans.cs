@@ -13,7 +13,12 @@ public sealed record MealInput(
 public sealed record NutritionPlanDto(int Id, string Name, string Description, int DurationDays, int DailyCalories,
     string MealSchedule, DietType DietType, FitnessGoal? Goal, bool Premium, bool Published, DateTime CreatedAt,
     int Enrolled, double? Rating,
-    IReadOnlyList<MealDto> Meals);
+    IReadOnlyList<MealDto> Meals)
+{
+    /// <summary>Premium content shown to a member without a membership; the details are left out.</summary>
+    public bool Locked { get; init; }
+    public NutritionPlanDto Lock() => this with { Description = "", MealSchedule = "", Meals = [], Locked = true };
+}
 /// <param name="Meals">Replaces all meals of the plan; when omitted, existing meals stay unchanged.</param>
 public sealed record NutritionPlanInput(
     [Required, StringLength(120)] string Name,

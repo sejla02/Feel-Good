@@ -49,7 +49,11 @@ public sealed class ActivityController(IActivity activity) : ControllerBase
     public async Task<IActionResult> DeleteLog(int id, CancellationToken ct) =>
         await activity.DeleteLog(Owner, id, ct) ? NoContent() : NotFound();
 
-    private ObjectResult Problem(EnrollmentResult result, string conflict) => result == EnrollmentResult.Conflict
-        ? Conflict(new ProblemDetails { Detail = conflict })
-        : NotFound(new ProblemDetails { Detail = "Sadržaj više nije dostupan." });
+    private ObjectResult Problem(EnrollmentResult result, string conflict) => result switch
+    {
+        EnrollmentResult.Conflict => Conflict(new ProblemDetails { Detail = conflict }),
+        EnrollmentResult.PremiumRequired => StatusCode(StatusCodes.Status403Forbidden,
+            new ProblemDetails { Detail = "Za ovaj sadržaj je potrebna Premium članarina." }),
+        _ => NotFound(new ProblemDetails { Detail = "Sadržaj više nije dostupan." })
+    };
 }

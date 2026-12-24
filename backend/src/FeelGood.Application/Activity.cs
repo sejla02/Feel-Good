@@ -34,7 +34,7 @@ public sealed record WorkoutLogDto(int Id, int? WorkoutId, string Name, WorkoutT
 public sealed record DayActivity(DateOnly Day, int Minutes, int Calories);
 public sealed record ActivitySummary(int MonthWorkouts, int MonthMinutes, int MonthCalories, IReadOnlyList<DayActivity> Week);
 
-public enum EnrollmentResult { Done, NotFound, Conflict }
+public enum EnrollmentResult { Done, NotFound, Conflict, PremiumRequired }
 
 public interface IActivity
 {

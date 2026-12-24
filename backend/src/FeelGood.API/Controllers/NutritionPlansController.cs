@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
 using FeelGood.Application;
 using FeelGood.Domain;
 using Microsoft.AspNetCore.Authorization;
@@ -7,16 +8,23 @@ using Microsoft.AspNetCore.Mvc;
 namespace FeelGood.API.Controllers;
 
 [ApiController, Authorize, Route("api/nutrition-plans")]
-public sealed class NutritionPlansController(INutritionPlans nutritionPlans) : ControllerBase
+public sealed class NutritionPlansController(INutritionPlans nutritionPlans, IMemberships memberships) : ControllerBase
 {
     private const string Admin = "Admin";
 
+    private async Task<bool> SeesPremium(CancellationToken ct) => !User.IsInRole(AccountRoles.Member) ||
+        await memberships.HasPremium(User.FindFirstValue(ClaimTypes.NameIdentifier)!, ct);
+
     [HttpGet]
-    public Task<Page<NutritionPlanDto>> List([StringLength(120)] string? search = null,
+    public async Task<Page<NutritionPlanDto>> List([StringLength(120)] string? search = null,
         DietType? dietType = null, FitnessGoal? goal = null,
         [Range(1, 1000000)] int page = 1, [Range(1, 100)] int size = 20,
-        CancellationToken ct = default) =>
-        nutritionPlans.List(new(search, dietType, goal), page, size, User.IsInRole(Admin), ct);
+        CancellationToken ct = default)
+    {
+        var result = await nutritionPlans.List(new(search, dietType, goal), page, size, User.IsInRole(Admin), ct);
+        return result.Items.Any(x => x.Premium) && !await SeesPremium(ct)
+            ? result with { Items = result.Items.Select(x => x.Premium ? x.Lock() : x).ToList() } : result;
+    }
 
     [HttpGet("summary"), Authorize(Roles = Admin)]
     public async Task<IActionResult> Summary(CancellationToken ct)
@@ -30,7 +38,8 @@ public sealed class NutritionPlansController(INutritionPlans nutritionPlans) : C
     public async Task<ActionResult<NutritionPlanDto>> Get(int id, CancellationToken ct)
     {
         var plan = await nutritionPlans.Get(id, User.IsInRole(Admin), ct);
-        return plan is null ? NotFound() : Ok(plan);
+        if (plan is null) return NotFound();
+        return Ok(plan.Premium && !await SeesPremium(ct) ? plan.Lock() : plan);
     }
 
     [HttpPost, Authorize(Roles = Admin)]
