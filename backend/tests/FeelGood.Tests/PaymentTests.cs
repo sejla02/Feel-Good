@@ -304,8 +304,10 @@ public sealed class PaymentTests(ApiFixture fixture)
     [Fact]
     public void Live_keys_are_refused()
     {
-        Assert.Throws<InvalidOperationException>(() => new StripeGateway("sk_live_example", null));
+        foreach (var key in new[] { "sk_live_example", "rk_live_example", "rkcs_live_example", "pk_test_example" })
+            Assert.Throws<InvalidOperationException>(() => new StripeGateway(key, null));
         Assert.False(new StripeGateway("", null).Enabled);
         Assert.True(new StripeGateway("sk_test_example", null).Enabled);
+        Assert.True(new StripeGateway("rkcs_test_example", null).Enabled);
     }
 }
