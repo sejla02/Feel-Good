@@ -18,7 +18,10 @@ if (keyBytes.Length < 32) throw new InvalidOperationException("JWT_KEY must be a
 var key = new SymmetricSecurityKey(keyBytes);
 const string issuer = AccountSessions.Issuer;
 
-builder.Services.AddControllers();
+builder.Services.AddControllers(options =>
+    options.ModelMetadataDetailsProviders.Add(new BosnianValidation()));
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<LoginLimiter>();
 builder.Services.AddScoped<AccountStore>();
 builder.Services.AddScoped<ConsultationStore>();
 builder.Services.AddScoped<NoticeStore>();

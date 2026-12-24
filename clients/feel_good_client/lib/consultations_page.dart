@@ -386,6 +386,7 @@ class _ConsultationsPageState extends State<_ConsultationsPage> {
                                 builder: (_) => _MessagesPage(
                                   api: widget.api,
                                   bookingId: id,
+                                  closed: current == 3 || current == 4,
                                   title:
                                       (widget.trainer
                                               ? item['member']

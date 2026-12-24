@@ -56,4 +56,23 @@ public sealed class ExistingFeatureTests(ApiFixture fixture)
         var notices = await member.GetFromJsonAsync<JsonElement>("/api/me/notices");
         Assert.Equal(2, notices.GetProperty("total").GetInt32());
     }
+
+    [Theory, InlineData(3), InlineData(4)]
+    public async Task Closed_booking_keeps_history_but_rejects_messages(int status)
+    {
+        var trainer = await fixture.Trainer();
+        var (member, _) = await fixture.NewMember();
+        var start = DateTimeOffset.UtcNow.AddDays(10 + status);
+        var slot = await Id(await trainer.PostAsJsonAsync("/api/consultations/slots",
+            new { trainerId = "Trainer", startsAt = start, endsAt = start.AddMinutes(30) }));
+        var booking = await Id(await member.PostAsJsonAsync("/api/consultations/bookings", new { slotId = slot }));
+        var messages = $"/api/consultations/bookings/{booking}/messages";
+        await Id(await member.PostAsJsonAsync(messages, new { body = "Zdravo" }));
+        await trainer.PutAsJsonAsync($"/api/consultations/bookings/{booking}/status", new { status, reason = "Zauzeto" });
+
+        foreach (var sender in new[] { member, trainer })
+            Assert.Equal(HttpStatusCode.Conflict, (await sender.PostAsJsonAsync(messages, new { body = "Opet" })).StatusCode);
+        var history = await member.GetFromJsonAsync<JsonElement>(messages);
+        Assert.Equal(1, history.GetProperty("total").GetInt32());
+    }
 }

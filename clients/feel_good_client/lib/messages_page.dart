@@ -5,10 +5,12 @@ class _MessagesPage extends StatefulWidget {
     required this.api,
     required this.bookingId,
     required this.title,
+    required this.closed,
   });
   final Api api;
   final int bookingId;
   final String title;
+  final bool closed;
 
   @override
   State<_MessagesPage> createState() => _MessagesPageState();
@@ -140,27 +142,30 @@ class _MessagesPageState extends State<_MessagesPage> {
               ),
             ],
           ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: text,
-                  maxLength: 2000,
-                  maxLines: 3,
-                  minLines: 1,
-                  enabled: widget.api.token != null,
-                  decoration: const InputDecoration(labelText: 'Poruka'),
+          if (widget.closed)
+            const Text('Rezervacija je zatvorena. Slanje poruka nije moguće.')
+          else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: text,
+                    maxLength: 2000,
+                    maxLines: 3,
+                    minLines: 1,
+                    enabled: widget.api.token != null,
+                    decoration: const InputDecoration(labelText: 'Poruka'),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              IconButton(
-                tooltip: 'Pošalji poruku',
-                icon: const Icon(Icons.send),
-                onPressed: widget.api.token == null ? null : send,
-              ),
-            ],
-          ),
+                const SizedBox(width: 8),
+                IconButton(
+                  tooltip: 'Pošalji poruku',
+                  icon: const Icon(Icons.send),
+                  onPressed: widget.api.token == null ? null : send,
+                ),
+              ],
+            ),
         ],
       ),
     ),

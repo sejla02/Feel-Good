@@ -12,7 +12,7 @@ namespace FeelGood.API.Controllers;
 
 [ApiController, Authorize]
 public sealed class AccountsController(AccountStore accounts, IPasswordHasher<Account> passwordHasher,
-    AccountSessions sessions) : ControllerBase
+    AccountSessions sessions, LoginLimiter limiter) : ControllerBase
 {
     private const int MaxPhotoBytes = 2 * 1024 * 1024;
     private static readonly byte[] JpegSignature = [0xFF, 0xD8, 0xFF];
@@ -24,9 +24,20 @@ public sealed class AccountsController(AccountStore accounts, IPasswordHasher<Ac
     public async Task<ActionResult<SessionResult>> Login(LoginInput input, CancellationToken ct)
     {
         var account = await accounts.FindLogin(input.Username, ct);
+        // The account id joins attempts made with the username and with the email.
+        var client = $"{HttpContext.Connection.RemoteIpAddress}|{account?.Id ?? input.Username.Trim().ToLowerInvariant()}";
+        if (limiter.Begin(client) is { } wait)
+        {
+            Response.Headers.RetryAfter = ((int)Math.Ceiling(wait.TotalSeconds)).ToString();
+            return StatusCode(StatusCodes.Status429TooManyRequests, new ProblemDetails
+            {
+                Detail = $"Previše neuspjelih prijava. Pokušajte ponovo za {Math.Ceiling(wait.TotalMinutes)} min."
+            });
+        }
         if (account is null || !account.Active || string.IsNullOrEmpty(account.PasswordHash) || passwordHasher.VerifyHashedPassword(account, account.PasswordHash,
                 input.Password) == PasswordVerificationResult.Failed)
             return Unauthorized();
+        limiter.Succeeded(client);
         return Ok(await sessions.Issue(account, ct));
     }
 

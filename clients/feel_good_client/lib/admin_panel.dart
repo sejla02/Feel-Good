@@ -12,24 +12,29 @@ Widget _adminPanel(_CatalogState state, BuildContext context) {
   final counts = state.catalogTotal;
   final published = state.publishedTotal;
 
-  Widget nav(String label, IconData icon, bool selected, VoidCallback action) =>
-      Padding(
-        padding: const EdgeInsets.only(bottom: 6),
-        child: ListTile(
-          selected: selected,
-          selectedTileColor: Colors.white,
-          selectedColor: _violet,
-          iconColor: Colors.white,
-          textColor: Colors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-          leading: Icon(icon, size: 19),
-          title: Text(
-            label,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-          onTap: busy ? null : action,
-        ),
-      );
+  Widget nav(
+    String label,
+    IconData icon,
+    bool selected,
+    VoidCallback action,
+  ) => Padding(
+    padding: const EdgeInsets.only(bottom: 6),
+    // The tile color is painted on this Material, above the violet sidebar.
+    child: Material(
+      type: MaterialType.transparency,
+      child: ListTile(
+        selected: selected,
+        selectedTileColor: Colors.white,
+        selectedColor: _violet,
+        iconColor: Colors.white,
+        textColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+        leading: Icon(icon, size: 19),
+        title: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+        onTap: busy ? null : action,
+      ),
+    ),
+  );
 
   return Scaffold(
     backgroundColor: const Color(0xfff5f6f8),

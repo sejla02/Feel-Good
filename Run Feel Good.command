@@ -2,6 +2,8 @@
 set -euo pipefail
 cd -- "$(dirname -- "$0")"
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+# Also find Flutter next to the project folder and Docker's per-user command line tools.
+export PATH="$PATH:$PWD/../../flutter/bin:$HOME/.docker/bin"
 umask 077
 
 pause_on_error() {

@@ -31,7 +31,7 @@ extension on _Report {
       _Report.accounts => [
         "${row['firstName']} ${row['lastName']}",
         "${row['email']}",
-        "${row['role']}",
+        _roles[row['role']] ?? '',
         row['active'] == true ? 'Aktivan' : 'Neaktivan',
       ],
       _Report.workouts => [

@@ -488,7 +488,7 @@ class _AdminAccountsState extends State<_AdminAccounts> {
                         "${account['firstName']} ${account['lastName']}",
                       ),
                       subtitle: Text(
-                        "${account['email']} · ${account['role']} · ${account['active'] == true ? 'Aktivan' : 'Neaktivan'}",
+                        "${account['email']} · ${_roles[account['role']]} · ${account['active'] == true ? 'Aktivan' : 'Neaktivan'}",
                       ),
                       trailing: account['role'] == 'Admin'
                           ? null

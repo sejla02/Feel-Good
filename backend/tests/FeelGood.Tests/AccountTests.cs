@@ -152,6 +152,66 @@ public sealed class AccountTests(ApiFixture fixture)
     }
 
     [Fact]
+    public async Task Repeated_wrong_passwords_block_username_and_email()
+    {
+        var (_, username) = await fixture.NewMember();
+        using var client = fixture.Api.CreateClient();
+        Task<HttpResponseMessage> Login(string name, string password) =>
+            client.PostAsJsonAsync("/api/auth/login", new { username = name, password });
+
+        for (var i = 0; i < 5; i++)
+            Assert.Equal(HttpStatusCode.Unauthorized,
+                (await Login(i % 2 == 0 ? username : username + "@example.com", "pogresna")).StatusCode);
+        var blocked = await Login(username, "Lozinka-Test-123");
+        Assert.Equal(HttpStatusCode.TooManyRequests, blocked.StatusCode);
+        Assert.NotNull(blocked.Headers.RetryAfter);
+        Assert.Contains("Previše", (await blocked.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString());
+        await fixture.NewMember();
+    }
+
+    [Fact]
+    public async Task Successful_login_resets_failed_attempts()
+    {
+        var (_, username) = await fixture.NewMember();
+        using var client = fixture.Api.CreateClient();
+        for (var round = 0; round < 2; round++)
+        {
+            for (var i = 0; i < 4; i++)
+                await client.PostAsJsonAsync("/api/auth/login", new { username, password = "pogresna" });
+            await ApiFixture.SignIn(fixture.Api, username, "Lozinka-Test-123");
+        }
+    }
+
+    [Fact]
+    public void Login_block_expires()
+    {
+        var clock = new Clock();
+        var limiter = new FeelGood.API.LoginLimiter(clock);
+        for (var i = 0; i < 5; i++) Assert.Null(limiter.Begin("a"));
+        Assert.Equal(TimeSpan.FromMinutes(15), limiter.Begin("a"));
+        Assert.Null(limiter.Begin("b"));
+        clock.Now += TimeSpan.FromMinutes(15);
+        Assert.Null(limiter.Begin("a"));
+    }
+
+    private sealed class Clock : TimeProvider
+    {
+        public DateTimeOffset Now = DateTimeOffset.UnixEpoch;
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    [Fact]
+    public async Task Validation_messages_are_bosnian()
+    {
+        var response = await fixture.Register("validan" + Guid.NewGuid().ToString("N")[..6],
+            new { firstName = "", password = "kratka", heightCm = 20 });
+        var errors = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errors");
+        Assert.Equal("Polje „Ime“ je obavezno.", errors.GetProperty("FirstName")[0].GetString());
+        Assert.Equal("Polje „Lozinka“ mora imati od 12 do 128 znakova.", errors.GetProperty("Password")[0].GetString());
+        Assert.Equal("Polje „Visina“ mora biti između 50 i 250.", errors.GetProperty("HeightCm")[0].GetString());
+    }
+
+    [Fact]
     public async Task Existing_trainer_has_specialty()
     {
         var trainer = await (await fixture.Trainer()).GetFromJsonAsync<JsonElement>("/api/me/profile");

@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -19,6 +20,12 @@ part 'notices_page.dart';
 part 'reports_page.dart';
 part 'messages_page.dart';
 part 'recommendations_page.dart';
+
+const _roles = {
+  'Admin': 'Administrator',
+  'Trainer': 'Trener',
+  'Member': 'Član',
+};
 
 typedef Json = Map<String, dynamic>;
 
@@ -75,7 +82,9 @@ class Api {
         ? Uri.base.origin
         : configuredBase;
     if (base.isEmpty)
-      throw const FormatException('Set API_BASE_URL when launching the app.');
+      throw const FormatException(
+        'Aplikacija je pokrenuta bez adrese servera (API_BASE_URL).',
+      );
     final request = http.Request(method, Uri.parse('$base$path'));
     if (token != null) request.headers['Authorization'] = 'Bearer $token';
     prepare?.call(request);
@@ -119,6 +128,9 @@ class FeelGoodApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'Feel Good',
+    locale: const Locale('bs'),
+    supportedLocales: const [Locale('bs')],
+    localizationsDelegates: GlobalMaterialLocalizations.delegates,
     home: _Catalog(admin: admin),
   );
 }
@@ -177,7 +189,7 @@ class _CatalogState extends State<_Catalog> {
     } catch (problem) {
       if (mounted)
         error = problem is http.ClientException || problem is TimeoutException
-            ? 'Could not reach Feel Good. Check that the API is running.'
+            ? 'Server nije dostupan. Provjerite da li je Feel Good API pokrenut.'
             : problem.toString();
     } finally {
       if (mounted) setState(() => busy = false);
@@ -254,16 +266,18 @@ class _CatalogState extends State<_Catalog> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(nutrition ? 'Povući objavu plana?' : 'Unpublish workout?'),
-        content: const Text('Members will no longer see it in the catalog.'),
+        title: Text(
+          nutrition ? 'Povući objavu plana?' : 'Povući objavu treninga?',
+        ),
+        content: const Text('Članovi ga više neće vidjeti u katalogu.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: const Text('Odustani'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Unpublish'),
+            child: const Text('Povuci objavu'),
           ),
         ],
       ),
@@ -311,7 +325,7 @@ class _CatalogState extends State<_Catalog> {
                       api.token = null;
                       items = [];
                     }),
-              child: const Text('Sign out'),
+              child: const Text('Odjava'),
             ),
         ],
       ),
@@ -329,16 +343,16 @@ class _CatalogState extends State<_Catalog> {
             if (api.token == null) ...[
               TextField(
                 controller: username,
-                decoration: const InputDecoration(labelText: 'Username'),
+                decoration: const InputDecoration(labelText: 'Korisničko ime'),
               ),
               TextField(
                 controller: password,
                 obscureText: true,
-                decoration: const InputDecoration(labelText: 'Password'),
+                decoration: const InputDecoration(labelText: 'Lozinka'),
               ),
               FilledButton(
                 onPressed: busy ? null : () => attempt(signIn),
-                child: const Text('Sign in'),
+                child: const Text('Prijavi se'),
               ),
               if (!widget.admin)
                 TextButton(
@@ -418,27 +432,31 @@ class _CatalogState extends State<_Catalog> {
                         : () async {
                             await Navigator.of(context).push(
                               MaterialPageRoute<void>(
-                                builder: (_) =>
-                                    _ConsultationsPage(api: api, admin: false),
+                                builder: (_) => _ConsultationsPage(
+                                  api: api,
+                                  admin: role == 'Admin',
+                                  trainer: role == 'Trainer',
+                                ),
                               ),
                             );
                             if (mounted) refreshSession();
                           },
                   ),
-                  ActionChip(
-                    avatar: const Icon(Icons.insights, size: 18),
-                    label: const Text('Napredak'),
-                    onPressed: busy
-                        ? null
-                        : () async {
-                            await Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => _ProgressPage(api: api),
-                              ),
-                            );
-                            if (mounted) setState(() {});
-                          },
-                  ),
+                  if (role == 'Member')
+                    ActionChip(
+                      avatar: const Icon(Icons.insights, size: 18),
+                      label: const Text('Napredak'),
+                      onPressed: busy
+                          ? null
+                          : () async {
+                              await Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => _ProgressPage(api: api),
+                                ),
+                              );
+                              if (mounted) setState(() {});
+                            },
+                    ),
                 ],
               ),
               TextField(
@@ -447,18 +465,18 @@ class _CatalogState extends State<_Catalog> {
                 decoration: InputDecoration(
                   labelText: nutrition
                       ? 'Pretraži planove ishrane'
-                      : 'Search workouts',
+                      : 'Pretraži treninge',
                 ),
                 onSubmitted: (_) => attempt(() => load(1)),
               ),
               FilledButton(
                 onPressed: busy ? null : () => attempt(() => load(1)),
-                child: const Text('Search'),
+                child: const Text('Pretraži'),
               ),
               if (widget.admin)
                 OutlinedButton(
                   onPressed: busy ? null : () => edit(),
-                  child: const Text('New workout'),
+                  child: const Text('Novi trening'),
                 ),
               Expanded(
                 child: ListView(
@@ -468,7 +486,7 @@ class _CatalogState extends State<_Catalog> {
                         title: Text(
                           nutrition
                               ? 'Nema planova ishrane.'
-                              : 'No workouts found',
+                              : 'Nema treninga.',
                         ),
                       ),
                     for (final item in items)
@@ -477,7 +495,7 @@ class _CatalogState extends State<_Catalog> {
                         subtitle: Text(
                           nutrition
                               ? "${item['durationDays']} dana · ${item['dailyCalories']} kcal dnevno"
-                              : "${item['durationMinutes']} min${item['published'] == false ? ' · Draft' : ''}",
+                              : "${item['durationMinutes']} min${item['published'] == false ? ' · Nacrt' : ''}",
                         ),
                         onTap: busy
                             ? null
@@ -487,12 +505,12 @@ class _CatalogState extends State<_Catalog> {
                             ? Wrap(
                                 children: [
                                   IconButton(
-                                    tooltip: 'Edit',
+                                    tooltip: 'Uredi',
                                     onPressed: busy ? null : () => edit(item),
                                     icon: const Icon(Icons.edit),
                                   ),
                                   IconButton(
-                                    tooltip: 'Unpublish',
+                                    tooltip: 'Povuci objavu',
                                     onPressed:
                                         busy || item['published'] == false
                                         ? null
@@ -513,18 +531,18 @@ class _CatalogState extends State<_Catalog> {
                     onPressed: busy || page == 1
                         ? null
                         : () => attempt(() => load(page - 1)),
-                    child: const Text('Previous'),
+                    child: const Text('Prethodna'),
                   ),
                   Text(
                     nutrition
                         ? 'Stranica $page · $total planova'
-                        : 'Page $page · $total workouts',
+                        : 'Stranica $page · $total treninga',
                   ),
                   TextButton(
                     onPressed: busy || page * 20 >= total
                         ? null
                         : () => attempt(() => load(page + 1)),
-                    child: const Text('Next'),
+                    child: const Text('Sljedeća'),
                   ),
                 ],
               ),
@@ -579,7 +597,7 @@ class _WorkoutEditorState extends State<_WorkoutEditor> {
     title: Text(
       widget.nutrition
           ? (widget.item == null ? 'Novi plan ishrane' : 'Uredi plan ishrane')
-          : (widget.item == null ? 'New workout' : 'Edit workout'),
+          : (widget.item == null ? 'Novi trening' : 'Uredi trening'),
     ),
     content: SingleChildScrollView(
       child: Form(
@@ -590,17 +608,17 @@ class _WorkoutEditorState extends State<_WorkoutEditor> {
             TextFormField(
               controller: name,
               maxLength: 120,
-              decoration: const InputDecoration(labelText: 'Name'),
+              decoration: const InputDecoration(labelText: 'Naziv'),
               validator: (text) =>
-                  text!.trim().isEmpty ? 'Enter a name.' : null,
+                  text!.trim().isEmpty ? 'Unesite naziv.' : null,
             ),
             TextFormField(
               controller: description,
               maxLength: 4000,
               maxLines: 4,
-              decoration: const InputDecoration(labelText: 'Description'),
+              decoration: const InputDecoration(labelText: 'Opis'),
               validator: (text) =>
-                  text!.trim().isEmpty ? 'Enter a description.' : null,
+                  text!.trim().isEmpty ? 'Unesite opis.' : null,
             ),
             TextFormField(
               controller: duration,
@@ -608,7 +626,7 @@ class _WorkoutEditorState extends State<_WorkoutEditor> {
               decoration: InputDecoration(
                 labelText: widget.nutrition
                     ? 'Trajanje u danima'
-                    : 'Duration in minutes',
+                    : 'Trajanje u minutama',
               ),
               validator: (text) {
                 final minutes = int.tryParse(text ?? '');
@@ -642,7 +660,7 @@ class _WorkoutEditorState extends State<_WorkoutEditor> {
               ),
             ],
             SwitchListTile(
-              title: const Text('Published'),
+              title: const Text('Objavljeno'),
               value: published,
               onChanged: (value) => setState(() => published = value),
             ),
@@ -653,7 +671,7 @@ class _WorkoutEditorState extends State<_WorkoutEditor> {
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
+        child: const Text('Odustani'),
       ),
       FilledButton(
         onPressed: () {
@@ -669,7 +687,7 @@ class _WorkoutEditorState extends State<_WorkoutEditor> {
             'published': published,
           });
         },
-        child: const Text('Save'),
+        child: const Text('Sačuvaj'),
       ),
     ],
   );
