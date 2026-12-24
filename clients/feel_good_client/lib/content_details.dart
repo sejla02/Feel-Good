@@ -1,0 +1,196 @@
+part of 'feel_good_client.dart';
+
+const _workoutTypes = [
+  'Snaga',
+  'Kardio',
+  'HIIT',
+  'Mobilnost',
+  'Joga',
+  'Ostalo',
+];
+const _difficulties = ['Početni', 'Srednji', 'Napredni'];
+const _dietTypes = [
+  'Uravnotežena',
+  'Mediteranska',
+  'Vegetarijanska',
+  'Veganska',
+  'Keto',
+  'Visokoproteinska',
+  'Ostalo',
+];
+
+/// The API numbers its options from 1.
+String? _option(List<String> options, Object? value) =>
+    value is int && value >= 1 && value <= options.length
+    ? options[value - 1]
+    : null;
+
+String _amount(Object? value) =>
+    (value as num).toString().replaceFirst(RegExp(r'\.0$'), '');
+
+String _contentSummary(Json item, bool nutrition) => [
+  if (nutrition) ...[
+    ?_option(_dietTypes, item['dietType']),
+    '${item['durationDays']} dana',
+    '${item['dailyCalories']} kcal/dan',
+  ] else ...[
+    ?_option(_workoutTypes, item['type']),
+    '${item['durationMinutes']} min',
+    ?_option(_difficulties, item['difficulty']),
+  ],
+  ?_option(_goals, item['goal']),
+  if (item['premium'] == true) 'Premium',
+].join(' · ');
+
+String _contentDetails(Json data, bool nutrition) {
+  final meals = nutrition ? (data['meals'] as List).cast<Json>() : <Json>[];
+  return [
+    _contentSummary(data, nutrition),
+    if (data['calories'] != null)
+      'Procijenjena potrošnja: ${data['calories']} kcal',
+    '\n${data['description']}',
+    if (nutrition) '\nObroci\n${data['mealSchedule']}',
+    if (meals.isNotEmpty) '\nNutritivne vrijednosti',
+    for (final meal in meals)
+      '${meal['name']}\n${meal['calories']} kcal · proteini ${_amount(meal['proteinG'])} g · '
+          'ugljikohidrati ${_amount(meal['carbsG'])} g · masti ${_amount(meal['fatG'])} g',
+  ].join('\n');
+}
+
+Widget _choice(
+  String label,
+  List<String> options,
+  int? value,
+  ValueChanged<int?>? onChanged, {
+  bool required = false,
+}) => DropdownButtonFormField<int?>(
+  initialValue: value,
+  isExpanded: true,
+  decoration: InputDecoration(labelText: label),
+  items: [
+    if (!required)
+      const DropdownMenuItem(value: null, child: Text('Nije odabrano')),
+    for (var index = 0; index < options.length; index++)
+      DropdownMenuItem(value: index + 1, child: Text(options[index])),
+  ],
+  onChanged: onChanged,
+  validator: (value) =>
+      required && value == null ? 'Odaberite jednu opciju.' : null,
+);
+
+Widget _catalogFilters(_CatalogState state) {
+  Widget filter(String key, String all, List<String> options) =>
+      DropdownButton<int>(
+        value: state.filters[key] ?? 0,
+        items: [
+          DropdownMenuItem(value: 0, child: Text(all)),
+          for (var index = 0; index < options.length; index++)
+            DropdownMenuItem(value: index + 1, child: Text(options[index])),
+        ],
+        onChanged: state.busy
+            ? null
+            : (value) => state.attempt(() async {
+                state.filters[key] = value!;
+                await state.load(1);
+              }),
+      );
+  return Wrap(
+    spacing: 12,
+    children: [
+      if (state.nutrition)
+        filter('dietType', 'Sve vrste ishrane', _dietTypes)
+      else ...[
+        filter('type', 'Sve vrste', _workoutTypes),
+        filter('difficulty', 'Svi nivoi', _difficulties),
+      ],
+      filter('goal', 'Svi ciljevi', _goals),
+    ],
+  );
+}
+
+class _MealFields {
+  _MealFields([Json? meal])
+    : name = TextEditingController(text: meal?['name'] as String?),
+      calories = TextEditingController(text: meal?['calories']?.toString()),
+      protein = TextEditingController(text: _text(meal?['proteinG'])),
+      carbs = TextEditingController(text: _text(meal?['carbsG'])),
+      fat = TextEditingController(text: _text(meal?['fatG']));
+
+  static String? _text(Object? value) => value == null ? null : _amount(value);
+
+  final TextEditingController name, calories, protein, carbs, fat;
+
+  Json toJson() => {
+    'name': name.text.trim(),
+    'calories': int.parse(calories.text.trim()),
+    'proteinG': _decimal(protein.text),
+    'carbsG': _decimal(carbs.text),
+    'fatG': _decimal(fat.text),
+  };
+
+  void dispose() {
+    for (final controller in [name, calories, protein, carbs, fat]) {
+      controller.dispose();
+    }
+  }
+
+  Widget build(VoidCallback remove) {
+    Widget number(
+      TextEditingController controller,
+      String label, {
+      bool whole = false,
+    }) => Expanded(
+      child: TextFormField(
+        controller: controller,
+        keyboardType: TextInputType.numberWithOptions(decimal: !whole),
+        decoration: InputDecoration(labelText: label, errorMaxLines: 3),
+        validator: (text) {
+          if (!whole) return _checkDecimal(text, 0, 500);
+          final value = int.tryParse((text ?? '').trim());
+          return value == null || value < 0 || value > 5000
+              ? 'Unesite 0–5000.'
+              : null;
+        },
+      ),
+    );
+    return Column(
+      key: ObjectKey(this),
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: TextFormField(
+                controller: name,
+                maxLength: 120,
+                decoration: const InputDecoration(
+                  labelText: 'Naziv obroka',
+                  counterText: '',
+                ),
+                validator: (text) =>
+                    text!.trim().isEmpty ? 'Unesite naziv obroka.' : null,
+              ),
+            ),
+            IconButton(
+              tooltip: 'Ukloni obrok',
+              onPressed: remove,
+              icon: const Icon(Icons.delete_outline),
+            ),
+          ],
+        ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            number(calories, 'kcal', whole: true),
+            const SizedBox(width: 8),
+            number(protein, 'Proteini (g)'),
+            const SizedBox(width: 8),
+            number(carbs, 'Ugljikoh. (g)'),
+            const SizedBox(width: 8),
+            number(fat, 'Masti (g)'),
+          ],
+        ),
+        const SizedBox(height: 12),
+      ],
+    );
+  }
+}

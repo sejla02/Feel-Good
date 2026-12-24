@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using FeelGood.Application;
+using FeelGood.Domain;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -12,14 +13,16 @@ public sealed class NutritionPlansController(INutritionPlans nutritionPlans) : C
 
     [HttpGet]
     public Task<Page<NutritionPlanDto>> List([StringLength(120)] string? search = null,
+        DietType? dietType = null, FitnessGoal? goal = null,
         [Range(1, 1000000)] int page = 1, [Range(1, 100)] int size = 20,
-        CancellationToken ct = default) => nutritionPlans.List(search, page, size, User.IsInRole(Admin), ct);
+        CancellationToken ct = default) =>
+        nutritionPlans.List(new(search, dietType, goal), page, size, User.IsInRole(Admin), ct);
 
     [HttpGet("summary"), Authorize(Roles = Admin)]
     public async Task<IActionResult> Summary(CancellationToken ct)
     {
-        var total = await nutritionPlans.List(null, 1, 1, true, ct);
-        var published = await nutritionPlans.List(null, 1, 1, false, ct);
+        var total = await nutritionPlans.List(new(), 1, 1, true, ct);
+        var published = await nutritionPlans.List(new(), 1, 1, false, ct);
         return Ok(new { total = total.Total, published = published.Total });
     }
 
@@ -42,6 +45,10 @@ public sealed class NutritionPlansController(INutritionPlans nutritionPlans) : C
         await nutritionPlans.Update(id, input, ct) ? NoContent() : NotFound();
 
     [HttpDelete("{id:int}"), Authorize(Roles = Admin)]
-    public async Task<IActionResult> Archive(int id, CancellationToken ct) =>
-        await nutritionPlans.Archive(id, ct) ? NoContent() : NotFound();
+    public async Task<IActionResult> Delete(int id, CancellationToken ct) =>
+        await nutritionPlans.Delete(id, ct) ? NoContent() : NotFound();
+
+    [HttpPut("{id:int}/published"), Authorize(Roles = Admin)]
+    public async Task<IActionResult> SetPublished(int id, PublishInput input, CancellationToken ct) =>
+        await nutritionPlans.SetPublished(id, input.Published, ct) ? NoContent() : NotFound();
 }

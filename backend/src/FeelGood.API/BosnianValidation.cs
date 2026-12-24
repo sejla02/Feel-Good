@@ -15,6 +15,8 @@ public sealed class BosnianValidation : IDisplayMetadataProvider, IValidationMet
         ["DurationDays"] = "Trajanje u danima", ["DailyCalories"] = "Dnevni unos kalorija",
         ["MealSchedule"] = "Raspored obroka", ["TrainerId"] = "Trener", ["SlotId"] = "Termin",
         ["Reason"] = "Razlog", ["Body"] = "Poruka", ["Interests"] = "Interesi", ["Score"] = "Ocjena",
+        ["Type"] = "Vrsta", ["Difficulty"] = "Nivo", ["DietType"] = "Vrsta ishrane", ["Calories"] = "Kalorije",
+        ["Meals"] = "Obroci", ["ProteinG"] = "Proteini", ["CarbsG"] = "Ugljikohidrati", ["FatG"] = "Masti",
         ["Search"] = "Pretraga", ["Page"] = "Stranica", ["Size"] = "Broj zapisa"
     };
 
@@ -34,6 +36,7 @@ public sealed class BosnianValidation : IDisplayMetadataProvider, IValidationMet
                 RequiredAttribute => "Polje „{0}“ je obavezno.",
                 StringLengthAttribute { MinimumLength: > 0 } => "Polje „{0}“ mora imati od {2} do {1} znakova.",
                 StringLengthAttribute => "Polje „{0}“ može imati najviše {1} znakova.",
+                MaxLengthAttribute => "Polje „{0}“ može imati najviše {1} stavki.",
                 RangeAttribute => "Polje „{0}“ mora biti između {1} i {2}.",
                 EmailAddressAttribute => "Unesite valjanu email adresu.",
                 _ => "Polje „{0}“ nije ispravno."

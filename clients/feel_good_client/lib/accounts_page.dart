@@ -210,22 +210,6 @@ class _AccountPageState extends State<_AccountPage> {
     },
   );
 
-  Widget choice(
-    String label,
-    List<String> options,
-    int? value,
-    ValueChanged<int?> onChanged,
-  ) => DropdownButtonFormField<int?>(
-    initialValue: value,
-    decoration: InputDecoration(labelText: label),
-    items: [
-      const DropdownMenuItem(value: null, child: Text('Nije odabrano')),
-      for (var index = 0; index < options.length; index++)
-        DropdownMenuItem(value: index + 1, child: Text(options[index])),
-    ],
-    onChanged: busy ? null : onChanged,
-  );
-
   @override
   void dispose() {
     for (final controller in [
@@ -341,8 +325,18 @@ class _AccountPageState extends State<_AccountPage> {
                             setState(() => birth = choice);
                         },
                 ),
-                choice('Cilj', _goals, goal, (value) => goal = value),
-                choice('Spol', _sexes, sex, (value) => sex = value),
+                _choice(
+                  'Cilj',
+                  _goals,
+                  goal,
+                  busy ? null : (value) => goal = value,
+                ),
+                _choice(
+                  'Spol',
+                  _sexes,
+                  sex,
+                  busy ? null : (value) => sex = value,
+                ),
                 measure(height, 'Visina (cm)', 50, 250),
                 if (widget.registration)
                   measure(weight, 'Težina (kg)', 10, 500),

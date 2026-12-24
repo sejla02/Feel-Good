@@ -332,6 +332,7 @@ Widget _adminPanel(_CatalogState state, BuildContext context) {
                           ),
                         ),
                       ),
+                      _catalogFilters(state),
                       const SizedBox(height: 16),
                       if (state.items.isEmpty && !busy)
                         Text(
@@ -491,9 +492,7 @@ Widget _workoutCard(_CatalogState state, Json item) {
               ),
               const SizedBox(height: 6),
               Text(
-                state.nutrition
-                    ? "Trajanje: ${item['durationDays']} dana · ${item['dailyCalories']} kcal/dan"
-                    : "Trajanje: ${item['durationMinutes']} min",
+                _contentSummary(item, state.nutrition),
                 style: const TextStyle(color: _muted),
               ),
               const SizedBox(height: 8),
@@ -517,6 +516,10 @@ Widget _workoutCard(_CatalogState state, Json item) {
                         ? null
                         : () => state.archive(item),
                     child: const Text('Povuci objavu'),
+                  ),
+                  TextButton(
+                    onPressed: state.busy ? null : () => state.delete(item),
+                    child: const Text('Obriši'),
                   ),
                 ],
               ),

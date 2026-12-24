@@ -346,6 +346,52 @@ namespace FeelGood.Infrastructure.Migrations
                     b.ToTable("MemberNotices");
                 });
 
+            modelBuilder.Entity("FeelGood.Domain.NutritionMeal", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("Calories")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("CarbsG")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<decimal>("FatG")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<int>("NutritionPlanId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("ProteinG")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NutritionPlanId");
+
+                    b.ToTable("NutritionMeals", t =>
+                        {
+                            t.HasCheckConstraint("CK_NutritionMeal_Calories", "\"Calories\" BETWEEN 0 AND 5000");
+
+                            t.HasCheckConstraint("CK_NutritionMeal_Macros", "\"ProteinG\" BETWEEN 0 AND 500 AND \"CarbsG\" BETWEEN 0 AND 500 AND \"FatG\" BETWEEN 0 AND 500");
+                        });
+                });
+
             modelBuilder.Entity("FeelGood.Domain.NutritionPlan", b =>
                 {
                     b.Property<int>("Id")
@@ -354,15 +400,29 @@ namespace FeelGood.Infrastructure.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("now()");
+
                     b.Property<int>("DailyCalories")
                         .HasColumnType("integer");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)");
 
+                    b.Property<int>("DietType")
+                        .HasColumnType("integer");
+
                     b.Property<int>("DurationDays")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("Goal")
                         .HasColumnType("integer");
 
                     b.Property<string>("MealSchedule")
@@ -375,6 +435,9 @@ namespace FeelGood.Infrastructure.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
 
+                    b.Property<bool>("Premium")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("Published")
                         .HasColumnType("boolean");
 
@@ -384,7 +447,11 @@ namespace FeelGood.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_NutritionPlan_Calories", "\"DailyCalories\" BETWEEN 1 AND 10000");
 
+                            t.HasCheckConstraint("CK_NutritionPlan_DietType", "\"DietType\" BETWEEN 1 AND 7");
+
                             t.HasCheckConstraint("CK_NutritionPlan_Duration", "\"DurationDays\" BETWEEN 1 AND 365");
+
+                            t.HasCheckConstraint("CK_NutritionPlan_Goal", "\"Goal\" BETWEEN 1 AND 4");
                         });
                 });
 
@@ -445,12 +512,29 @@ namespace FeelGood.Infrastructure.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<int?>("Calories")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)");
 
+                    b.Property<int>("Difficulty")
+                        .HasColumnType("integer");
+
                     b.Property<int>("DurationMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("Goal")
                         .HasColumnType("integer");
 
                     b.Property<string>("Name")
@@ -458,14 +542,28 @@ namespace FeelGood.Infrastructure.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
 
+                    b.Property<bool>("Premium")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("Published")
                         .HasColumnType("boolean");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("integer");
 
                     b.HasKey("Id");
 
                     b.ToTable("Workouts", t =>
                         {
+                            t.HasCheckConstraint("CK_Workout_Calories", "\"Calories\" BETWEEN 1 AND 5000");
+
+                            t.HasCheckConstraint("CK_Workout_Difficulty", "\"Difficulty\" BETWEEN 1 AND 3");
+
                             t.HasCheckConstraint("CK_Workout_Duration", "\"DurationMinutes\" BETWEEN 1 AND 1440");
+
+                            t.HasCheckConstraint("CK_Workout_Goal", "\"Goal\" BETWEEN 1 AND 4");
+
+                            t.HasCheckConstraint("CK_Workout_Type", "\"Type\" BETWEEN 1 AND 6");
                         });
                 });
 
@@ -579,6 +677,15 @@ namespace FeelGood.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("FeelGood.Domain.NutritionMeal", b =>
+                {
+                    b.HasOne("FeelGood.Domain.NutritionPlan", null)
+                        .WithMany("Meals")
+                        .HasForeignKey("NutritionPlanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("FeelGood.Domain.ProgressEntry", b =>
                 {
                     b.HasOne("FeelGood.Domain.Account", null)
@@ -600,6 +707,11 @@ namespace FeelGood.Infrastructure.Migrations
             modelBuilder.Entity("FeelGood.Domain.ConsultationBooking", b =>
                 {
                     b.Navigation("Changes");
+                });
+
+            modelBuilder.Entity("FeelGood.Domain.NutritionPlan", b =>
+                {
+                    b.Navigation("Meals");
                 });
 #pragma warning restore 612, 618
         }

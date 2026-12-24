@@ -17,11 +17,7 @@ Future<void> _showCatalogDetails(
     builder: (context) => AlertDialog(
       title: Text(data['name'] as String),
       content: SingleChildScrollView(
-        child: Text(
-          nutrition
-              ? "${data['durationDays']} dana · ${data['dailyCalories']} kcal dnevno\n\n${data['description']}\n\nObroci\n${data['mealSchedule']}"
-              : "${data['durationMinutes']} min\n\n${data['description']}",
-        ),
+        child: Text(_contentDetails(data, nutrition)),
       ),
       actions: [
         if (canRate)

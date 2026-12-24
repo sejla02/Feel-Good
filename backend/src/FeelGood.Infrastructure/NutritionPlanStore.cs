@@ -8,19 +8,27 @@ namespace FeelGood.Infrastructure;
 public sealed class NutritionPlanStore(FeelGoodDb db) : INutritionPlans
 {
     private static readonly Expression<Func<NutritionPlan, NutritionPlanDto>> Project =
-        x => new(x.Id, x.Name, x.Description, x.DurationDays, x.DailyCalories, x.MealSchedule, x.Published);
+        x => new(x.Id, x.Name, x.Description, x.DurationDays, x.DailyCalories, x.MealSchedule, x.DietType, x.Goal,
+            x.Premium, x.Published, x.CreatedAt,
+            x.Meals.OrderBy(m => m.Position)
+                .Select(m => new MealDto(m.Name, m.Calories, m.ProteinG, m.CarbsG, m.FatG)).ToList());
 
     private IQueryable<NutritionPlan> Visible(bool includeDrafts) =>
-        db.NutritionPlans.AsNoTracking().Where(x => includeDrafts || x.Published);
+        db.NutritionPlans.AsNoTracking().Where(x => x.DeletedAt == null && (includeDrafts || x.Published));
 
-    public async Task<Page<NutritionPlanDto>> List(string? search, int page, int size, bool includeDrafts, CancellationToken ct)
+    private Task<NutritionPlan?> Find(int id, CancellationToken ct) =>
+        db.NutritionPlans.Include(x => x.Meals).SingleOrDefaultAsync(x => x.Id == id && x.DeletedAt == null, ct);
+
+    public async Task<Page<NutritionPlanDto>> List(NutritionPlanFilter filter, int page, int size, bool includeDrafts, CancellationToken ct)
     {
         var query = Visible(includeDrafts);
-        if (!string.IsNullOrWhiteSpace(search))
+        if (!string.IsNullOrWhiteSpace(filter.Search))
         {
-            var term = search.Trim().ToLowerInvariant();
+            var term = filter.Search.Trim().ToLowerInvariant();
             query = query.Where(x => x.Name.ToLower().Contains(term));
         }
+        if (filter.DietType is { } diet) query = query.Where(x => x.DietType == diet);
+        if (filter.Goal is { } goal) query = query.Where(x => x.Goal == goal);
 
         var total = await query.CountAsync(ct);
         var items = await query.OrderBy(x => x.Name).ThenBy(x => x.Id)
@@ -33,34 +41,58 @@ public sealed class NutritionPlanStore(FeelGoodDb db) : INutritionPlans
 
     public async Task<NutritionPlanDto> Create(NutritionPlanInput input, CancellationToken ct)
     {
-        var plan = new NutritionPlan { Name = input.Name.Trim(), Description = input.Description.Trim(),
-            DurationDays = input.DurationDays, DailyCalories = input.DailyCalories,
-            MealSchedule = input.MealSchedule.Trim(), Published = input.Published };
+        var plan = new NutritionPlan { Name = "", Description = "", MealSchedule = "", CreatedAt = DateTime.UtcNow };
+        Apply(plan, input);
         db.NutritionPlans.Add(plan);
         await db.SaveChangesAsync(ct);
-        return new(plan.Id, plan.Name, plan.Description, plan.DurationDays, plan.DailyCalories, plan.MealSchedule, plan.Published);
+        return (await Get(plan.Id, true, ct))!;
     }
 
     public async Task<bool> Update(int id, NutritionPlanInput input, CancellationToken ct)
     {
-        var plan = await db.NutritionPlans.FindAsync([id], ct);
+        var plan = await Find(id, ct);
         if (plan is null) return false;
+        Apply(plan, input);
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    public async Task<bool> SetPublished(int id, bool published, CancellationToken ct)
+    {
+        var plan = await Find(id, ct);
+        if (plan is null) return false;
+        plan.Published = published;
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    public async Task<bool> Delete(int id, CancellationToken ct)
+    {
+        var plan = await Find(id, ct);
+        if (plan is null) return false;
+        plan.Published = false;
+        plan.DeletedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    private static void Apply(NutritionPlan plan, NutritionPlanInput input)
+    {
         plan.Name = input.Name.Trim();
         plan.Description = input.Description.Trim();
         plan.DurationDays = input.DurationDays;
         plan.DailyCalories = input.DailyCalories;
         plan.MealSchedule = input.MealSchedule.Trim();
+        plan.DietType = input.DietType;
+        plan.Goal = input.Goal;
+        plan.Premium = input.Premium;
         plan.Published = input.Published;
-        await db.SaveChangesAsync(ct);
-        return true;
-    }
-
-    public async Task<bool> Archive(int id, CancellationToken ct)
-    {
-        var plan = await db.NutritionPlans.FindAsync([id], ct);
-        if (plan is null) return false;
-        plan.Published = false;
-        await db.SaveChangesAsync(ct);
-        return true;
+        if (input.Meals is null) return;
+        plan.Meals.Clear();
+        plan.Meals.AddRange(input.Meals.Select((meal, index) => new NutritionMeal
+        {
+            Position = index + 1, Name = meal.Name.Trim(), Calories = meal.Calories,
+            ProteinG = meal.ProteinG, CarbsG = meal.CarbsG, FatG = meal.FatG
+        }));
     }
 }

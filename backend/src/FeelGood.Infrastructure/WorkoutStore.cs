@@ -8,6 +8,7 @@ namespace FeelGood.Infrastructure;
 public sealed class FeelGoodDb(DbContextOptions<FeelGoodDb> options) : DbContext(options)
 {
     public DbSet<NutritionPlan> NutritionPlans => Set<NutritionPlan>();
+    public DbSet<NutritionMeal> NutritionMeals => Set<NutritionMeal>();
     public DbSet<RecommendationPreference> RecommendationPreferences => Set<RecommendationPreference>();
     public DbSet<ContentRating> ContentRatings => Set<ContentRating>();
     public DbSet<ConsultationMessage> ConsultationMessages => Set<ConsultationMessage>();
@@ -111,17 +112,42 @@ public sealed class FeelGoodDb(DbContextOptions<FeelGoodDb> options) : DbContext
         {
             workout.Property(x => x.Name).HasMaxLength(120).IsRequired();
             workout.Property(x => x.Description).HasMaxLength(4000).IsRequired();
-            workout.ToTable(t => t.HasCheckConstraint("CK_Workout_Duration", "\"DurationMinutes\" BETWEEN 1 AND 1440"));
+            workout.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+            workout.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Workout_Duration", "\"DurationMinutes\" BETWEEN 1 AND 1440");
+                t.HasCheckConstraint("CK_Workout_Type", "\"Type\" BETWEEN 1 AND 6");
+                t.HasCheckConstraint("CK_Workout_Difficulty", "\"Difficulty\" BETWEEN 1 AND 3");
+                t.HasCheckConstraint("CK_Workout_Goal", "\"Goal\" BETWEEN 1 AND 4");
+                t.HasCheckConstraint("CK_Workout_Calories", "\"Calories\" BETWEEN 1 AND 5000");
+            });
         });
         model.Entity<NutritionPlan>(plan =>
         {
             plan.Property(x => x.Name).HasMaxLength(120).IsRequired();
             plan.Property(x => x.Description).HasMaxLength(4000).IsRequired();
             plan.Property(x => x.MealSchedule).HasMaxLength(4000).IsRequired();
+            plan.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+            plan.HasMany(x => x.Meals).WithOne().HasForeignKey(x => x.NutritionPlanId).OnDelete(DeleteBehavior.Cascade);
             plan.ToTable(t =>
             {
                 t.HasCheckConstraint("CK_NutritionPlan_Duration", "\"DurationDays\" BETWEEN 1 AND 365");
                 t.HasCheckConstraint("CK_NutritionPlan_Calories", "\"DailyCalories\" BETWEEN 1 AND 10000");
+                t.HasCheckConstraint("CK_NutritionPlan_DietType", "\"DietType\" BETWEEN 1 AND 7");
+                t.HasCheckConstraint("CK_NutritionPlan_Goal", "\"Goal\" BETWEEN 1 AND 4");
+            });
+        });
+        model.Entity<NutritionMeal>(meal =>
+        {
+            meal.Property(x => x.Name).HasMaxLength(120).IsRequired();
+            meal.Property(x => x.ProteinG).HasPrecision(5, 2);
+            meal.Property(x => x.CarbsG).HasPrecision(5, 2);
+            meal.Property(x => x.FatG).HasPrecision(5, 2);
+            meal.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_NutritionMeal_Calories", "\"Calories\" BETWEEN 0 AND 5000");
+                t.HasCheckConstraint("CK_NutritionMeal_Macros",
+                    "\"ProteinG\" BETWEEN 0 AND 500 AND \"CarbsG\" BETWEEN 0 AND 500 AND \"FatG\" BETWEEN 0 AND 500");
             });
         });
     }
@@ -130,19 +156,26 @@ public sealed class FeelGoodDb(DbContextOptions<FeelGoodDb> options) : DbContext
 public sealed class WorkoutStore(FeelGoodDb db) : IWorkouts
 {
     private static readonly Expression<Func<Workout, WorkoutDto>> Project =
-        x => new(x.Id, x.Name, x.Description, x.DurationMinutes, x.Published);
+        x => new(x.Id, x.Name, x.Description, x.DurationMinutes, x.Type, x.Difficulty, x.Goal, x.Calories,
+            x.Premium, x.Published, x.CreatedAt);
 
     private IQueryable<Workout> Visible(bool includeDrafts) =>
-        db.Workouts.AsNoTracking().Where(x => includeDrafts || x.Published);
+        db.Workouts.AsNoTracking().Where(x => x.DeletedAt == null && (includeDrafts || x.Published));
 
-    public async Task<Page<WorkoutDto>> List(string? search, int page, int size, bool includeDrafts, CancellationToken ct)
+    private Task<Workout?> Find(int id, CancellationToken ct) =>
+        db.Workouts.SingleOrDefaultAsync(x => x.Id == id && x.DeletedAt == null, ct);
+
+    public async Task<Page<WorkoutDto>> List(WorkoutFilter filter, int page, int size, bool includeDrafts, CancellationToken ct)
     {
         var query = Visible(includeDrafts);
-        if (!string.IsNullOrWhiteSpace(search))
+        if (!string.IsNullOrWhiteSpace(filter.Search))
         {
-            var term = search.Trim().ToLowerInvariant();
+            var term = filter.Search.Trim().ToLowerInvariant();
             query = query.Where(x => x.Name.ToLower().Contains(term));
         }
+        if (filter.Type is { } type) query = query.Where(x => x.Type == type);
+        if (filter.Difficulty is { } difficulty) query = query.Where(x => x.Difficulty == difficulty);
+        if (filter.Goal is { } goal) query = query.Where(x => x.Goal == goal);
 
         var total = await query.CountAsync(ct);
         var items = await query.OrderBy(x => x.Name).ThenBy(x => x.Id)
@@ -155,31 +188,51 @@ public sealed class WorkoutStore(FeelGoodDb db) : IWorkouts
 
     public async Task<WorkoutDto> Create(WorkoutInput input, CancellationToken ct)
     {
-        var workout = new Workout { Name = input.Name.Trim(), Description = input.Description.Trim(),
-            DurationMinutes = input.DurationMinutes, Published = input.Published };
+        var workout = new Workout { Name = "", Description = "", CreatedAt = DateTime.UtcNow };
+        Apply(workout, input);
         db.Workouts.Add(workout);
         await db.SaveChangesAsync(ct);
-        return new(workout.Id, workout.Name, workout.Description, workout.DurationMinutes, workout.Published);
+        return (await Get(workout.Id, true, ct))!;
     }
 
     public async Task<bool> Update(int id, WorkoutInput input, CancellationToken ct)
     {
-        var workout = await db.Workouts.FindAsync([id], ct);
+        var workout = await Find(id, ct);
         if (workout is null) return false;
-        workout.Name = input.Name.Trim();
-        workout.Description = input.Description.Trim();
-        workout.DurationMinutes = input.DurationMinutes;
-        workout.Published = input.Published;
+        Apply(workout, input);
         await db.SaveChangesAsync(ct);
         return true;
     }
 
-    public async Task<bool> Archive(int id, CancellationToken ct)
+    public async Task<bool> SetPublished(int id, bool published, CancellationToken ct)
     {
-        var workout = await db.Workouts.FindAsync([id], ct);
+        var workout = await Find(id, ct);
         if (workout is null) return false;
-        workout.Published = false;
+        workout.Published = published;
         await db.SaveChangesAsync(ct);
         return true;
+    }
+
+    public async Task<bool> Delete(int id, CancellationToken ct)
+    {
+        var workout = await Find(id, ct);
+        if (workout is null) return false;
+        workout.Published = false;
+        workout.DeletedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    private static void Apply(Workout workout, WorkoutInput input)
+    {
+        workout.Name = input.Name.Trim();
+        workout.Description = input.Description.Trim();
+        workout.DurationMinutes = input.DurationMinutes;
+        workout.Type = input.Type;
+        workout.Difficulty = input.Difficulty;
+        workout.Goal = input.Goal;
+        workout.Calories = input.Calories;
+        workout.Premium = input.Premium;
+        workout.Published = input.Published;
     }
 }

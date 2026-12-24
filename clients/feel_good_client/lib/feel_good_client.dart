@@ -15,6 +15,7 @@ import 'package:printing/printing.dart';
 part 'admin_panel.dart';
 part 'progress_page.dart';
 part 'accounts_page.dart';
+part 'content_details.dart';
 part 'consultations_page.dart';
 part 'notices_page.dart';
 part 'reports_page.dart';
@@ -156,6 +157,7 @@ class _CatalogState extends State<_Catalog> {
   String? role;
   bool nutrition = false;
   int? nutritionTotal;
+  final filters = <String, int>{};
   String get catalogRoute =>
       nutrition ? '/api/nutrition-plans' : '/api/workouts';
 
@@ -167,6 +169,7 @@ class _CatalogState extends State<_Catalog> {
       total = 0;
       page = 1;
       search.clear();
+      filters.clear();
       await load(1);
     });
   }
@@ -197,11 +200,15 @@ class _CatalogState extends State<_Catalog> {
   }
 
   Future<void> load(int number) async {
-    final term = Uri.encodeQueryComponent(search.text.trim());
-    final list = await api.send(
-      'GET',
-      '$catalogRoute?search=$term&page=$number',
-    );
+    final query = Uri(
+      queryParameters: {
+        'search': search.text.trim(),
+        'page': '$number',
+        for (final MapEntry(:key, :value) in filters.entries)
+          if (value > 0) key: '$value',
+      },
+    ).query;
+    final list = await api.send('GET', '$catalogRoute?$query');
     items = (list['items'] as List).cast<Json>();
     total = list['total'] as int;
     page = number;
@@ -235,6 +242,7 @@ class _CatalogState extends State<_Catalog> {
     showDashboard = true;
     nutrition = false;
     search.clear();
+    filters.clear();
     if (!widget.admin || role == 'Admin') await load(1);
   }
 
@@ -284,8 +292,37 @@ class _CatalogState extends State<_Catalog> {
     );
     if (confirmed == true && mounted)
       await attempt(() async {
-        await api.send('DELETE', '$catalogRoute/${item['id']}');
+        await api.send('PUT', '$catalogRoute/${item['id']}/published', {
+          'published': false,
+        });
         await load(page);
+      });
+  }
+
+  Future<void> delete(Json item) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(nutrition ? 'Obrisati plan?' : 'Obrisati trening?'),
+        content: Text(
+          '„${item['name']}“ više se neće prikazivati ni članovima ni u admin panelu.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Odustani'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Obriši'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted)
+      await attempt(() async {
+        await api.send('DELETE', '$catalogRoute/${item['id']}');
+        await load(items.length == 1 && page > 1 ? page - 1 : page);
       });
   }
 
@@ -469,6 +506,7 @@ class _CatalogState extends State<_Catalog> {
                 ),
                 onSubmitted: (_) => attempt(() => load(1)),
               ),
+              _catalogFilters(this),
               FilledButton(
                 onPressed: busy ? null : () => attempt(() => load(1)),
                 child: const Text('Pretraži'),
@@ -493,9 +531,7 @@ class _CatalogState extends State<_Catalog> {
                       ListTile(
                         title: Text(item['name'] as String),
                         subtitle: Text(
-                          nutrition
-                              ? "${item['durationDays']} dana · ${item['dailyCalories']} kcal dnevno"
-                              : "${item['durationMinutes']} min${item['published'] == false ? ' · Nacrt' : ''}",
+                          "${_contentSummary(item, nutrition)}${item['published'] == false ? ' · Nacrt' : ''}",
                         ),
                         onTap: busy
                             ? null
@@ -575,12 +611,22 @@ class _WorkoutEditorState extends State<_WorkoutEditor> {
         ?.toString(),
   );
   late final calories = TextEditingController(
-    text: widget.item?['dailyCalories']?.toString(),
+    text: widget.item?[widget.nutrition ? 'dailyCalories' : 'calories']
+        ?.toString(),
   );
   late final meals = TextEditingController(
     text: widget.item?['mealSchedule'] as String?,
   );
   late bool published = widget.item?['published'] as bool? ?? false;
+  late bool premium = widget.item?['premium'] as bool? ?? false;
+  late int? type = widget.item?[widget.nutrition ? 'dietType' : 'type'] as int?;
+  late int? difficulty = widget.item?['difficulty'] as int?;
+  late int? goal = widget.item?['goal'] as int?;
+  late final List<_MealFields> mealFields = [
+    if (widget.nutrition)
+      for (final meal in widget.item?['meals'] as List? ?? const [])
+        _MealFields(meal as Json),
+  ];
 
   @override
   void dispose() {
@@ -589,6 +635,9 @@ class _WorkoutEditorState extends State<_WorkoutEditor> {
     duration.dispose();
     calories.dispose();
     meals.dispose();
+    for (final meal in mealFields) {
+      meal.dispose();
+    }
     super.dispose();
   }
 
@@ -636,6 +685,37 @@ class _WorkoutEditorState extends State<_WorkoutEditor> {
                     : null;
               },
             ),
+            _choice(
+              widget.nutrition ? 'Vrsta ishrane' : 'Vrsta treninga',
+              widget.nutrition ? _dietTypes : _workoutTypes,
+              type,
+              (value) => type = value,
+              required: true,
+            ),
+            if (!widget.nutrition) ...[
+              _choice(
+                'Nivo',
+                _difficulties,
+                difficulty,
+                (value) => difficulty = value,
+                required: true,
+              ),
+              TextFormField(
+                controller: calories,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Potrošnja (kcal)',
+                ),
+                validator: (text) {
+                  if (text!.trim().isEmpty) return null;
+                  final value = int.tryParse(text.trim());
+                  return value == null || value < 1 || value > 5000
+                      ? 'Unesite 1 do 5000 kcal.'
+                      : null;
+                },
+              ),
+            ],
+            _choice('Cilj', _goals, goal, (value) => goal = value),
             if (widget.nutrition) ...[
               TextFormField(
                 controller: calories,
@@ -659,6 +739,27 @@ class _WorkoutEditorState extends State<_WorkoutEditor> {
                     text!.trim().isEmpty ? 'Unesite raspored obroka.' : null,
               ),
             ],
+            if (widget.nutrition) ...[
+              for (final meal in mealFields)
+                meal.build(() {
+                  setState(() => mealFields.remove(meal));
+                  WidgetsBinding.instance.addPostFrameCallback(
+                    (_) => meal.dispose(),
+                  );
+                }),
+              if (mealFields.length < 12)
+                TextButton.icon(
+                  onPressed: () =>
+                      setState(() => mealFields.add(_MealFields())),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Dodaj obrok s nutritivnim vrijednostima'),
+                ),
+            ],
+            SwitchListTile(
+              title: const Text('Premium'),
+              value: premium,
+              onChanged: (value) => setState(() => premium = value),
+            ),
             SwitchListTile(
               title: const Text('Objavljeno'),
               value: published,
@@ -682,8 +783,18 @@ class _WorkoutEditorState extends State<_WorkoutEditor> {
             (widget.nutrition ? 'durationDays' : 'durationMinutes'): int.parse(
               duration.text,
             ),
-            if (widget.nutrition) 'dailyCalories': int.parse(calories.text),
-            if (widget.nutrition) 'mealSchedule': meals.text.trim(),
+            'goal': goal,
+            'premium': premium,
+            if (widget.nutrition) ...{
+              'dietType': type,
+              'dailyCalories': int.parse(calories.text),
+              'mealSchedule': meals.text.trim(),
+              'meals': [for (final meal in mealFields) meal.toJson()],
+            } else ...{
+              'type': type,
+              'difficulty': difficulty,
+              'calories': int.tryParse(calories.text.trim()),
+            },
             'published': published,
           });
         },
