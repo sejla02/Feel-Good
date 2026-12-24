@@ -90,9 +90,12 @@ in **Moje rezervacije**. Only the participants can read or send messages.
 consultations. **Napredak** charts up to 14 recorded weights.
 
 Members can save interests under **Preporuke** and rate published content
-in its details. Recommendations compare words in content with saved interests
-and highly rated content. The explanation identifies the leading signal.
-When there is no match, average rating and rating count influence the order.
+in its details. Recommendations use content-based filtering: each item gets
+points for matching the member's interests, goal, BMI of the last recorded
+weight (adults only), recently logged or followed types, own ratings and
+experience. The two strongest signals are shown as the explanation. Members
+without any signals see the best rated and most followed content. The weights
+are in `backend/src/FeelGood.Application/Recommendations.cs`.
 
 ## Turn on Stripe test payments
 
@@ -122,5 +125,5 @@ and never touch your own data:
 - RabbitMQ, separate email worker and delivery tests. The worker project in
   the solution is currently a scaffold and is not part of Compose.
 - Notifications for other events.
-- Extend recommendation signals with activity history and approved profile attributes; add moderation and further dashboard metrics. Add the transaction report.
+- Add moderation and further dashboard metrics. Add the transaction report.
 - Android and Windows release verification, repository and submission.

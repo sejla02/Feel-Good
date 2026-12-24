@@ -190,6 +190,12 @@ class _RecommendationsPageState extends State<_RecommendationsPage> {
                 message,
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 12),
+              child: Text(
+                'Preporuke koriste interese, cilj iz profila, posljednju zabilježenu težinu, aktivnosti i ocjene.',
+              ),
+            ),
             if (!busy && results.isEmpty)
               const ListTile(title: Text('Nema objavljenih preporuka.')),
             for (final item in results)
@@ -200,7 +206,9 @@ class _RecommendationsPageState extends State<_RecommendationsPage> {
                         ? Icons.restaurant_menu
                         : Icons.fitness_center,
                   ),
-                  title: Text(item['name'] as String),
+                  title: Text(
+                    '${item['name']}${item['premium'] == true ? ' · Premium' : ''}',
+                  ),
                   subtitle: Text(item['reason'] as String),
                   onTap: busy
                       ? null

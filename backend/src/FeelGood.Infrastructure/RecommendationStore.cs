@@ -1,12 +1,10 @@
-using System.Text.RegularExpressions;
+using FeelGood.Application;
 using FeelGood.Domain;
 using Microsoft.EntityFrameworkCore;
 
 namespace FeelGood.Infrastructure;
 
-public sealed record RecommendationDto(int Id, CatalogKind Kind, string Name, string Reason, double? Rating);
-
-public sealed class RecommendationStore(FeelGoodDb db)
+public sealed class RecommendationStore(FeelGoodDb db, IMemberships memberships)
 {
     public Task<string?> Interests(string owner, CancellationToken ct) =>
         db.RecommendationPreferences.Where(p => p.AccountId == owner).Select(p => p.Interests).SingleOrDefaultAsync(ct);
@@ -37,48 +35,56 @@ public sealed class RecommendationStore(FeelGoodDb db)
         return true;
     }
 
-    private sealed record Content(int Id, string Name, string Description, int Votes, double? Average, short? MyScore);
-    private static HashSet<string> Words(string input) => Regex.Matches(input.ToLowerInvariant(), @"[\p{L}\p{N}]{3,}")
-        .Select(m => m.Value).ToHashSet(StringComparer.Ordinal);
-
     public async Task<IReadOnlyList<RecommendationDto>> Recommend(string owner, CancellationToken ct)
     {
-        var interests = Words(await Interests(owner, ct) ?? "");
+        var member = await Signals(owner, ct);
+        var premium = await memberships.HasPremium(owner, ct);
         var workouts = await db.Workouts.AsNoTracking().Where(w => w.Published)
             .OrderByDescending(w => db.ContentRatings.Count(r => r.WorkoutId == w.Id)).ThenBy(w => w.Id).Take(500)
-            .Select(w => new Content(w.Id, w.Name, w.Description,
+            .Select(w => new RecommendationContent(w.Id, CatalogKind.Workout, w.Name,
+                // The reason must not reveal words from a description that is locked.
+                w.Premium && !premium ? w.Name : w.Name + " " + w.Description, w.Premium,
+                db.Enrollments.Any(e => e.WorkoutId == w.Id && e.AccountId == owner && e.Status == EnrollmentStatus.Active),
+                w.Goal, w.Type, w.Difficulty, null, null,
                 db.ContentRatings.Count(r => r.WorkoutId == w.Id),
                 db.ContentRatings.Where(r => r.WorkoutId == w.Id).Average(r => (double?)r.Score),
-                db.ContentRatings.Where(r => r.WorkoutId == w.Id && r.AccountId == owner).Select(r => (short?)r.Score).FirstOrDefault()))
+                db.ContentRatings.Where(r => r.WorkoutId == w.Id && r.AccountId == owner).Select(r => (short?)r.Score).FirstOrDefault(),
+                db.Enrollments.Count(e => e.WorkoutId == w.Id && e.Status == EnrollmentStatus.Active)))
             .ToListAsync(ct);
         var plans = await db.NutritionPlans.AsNoTracking().Where(w => w.Published)
             .OrderByDescending(w => db.ContentRatings.Count(r => r.NutritionPlanId == w.Id)).ThenBy(w => w.Id).Take(500)
-            .Select(w => new Content(w.Id, w.Name, w.Description + " " + w.MealSchedule,
+            .Select(w => new RecommendationContent(w.Id, CatalogKind.Nutrition, w.Name,
+                w.Premium && !premium ? w.Name : w.Name + " " + w.Description + " " + w.MealSchedule, w.Premium,
+                db.Enrollments.Any(e => e.NutritionPlanId == w.Id && e.AccountId == owner && e.Status == EnrollmentStatus.Active),
+                w.Goal, null, null, w.DietType, w.DailyCalories,
                 db.ContentRatings.Count(r => r.NutritionPlanId == w.Id),
                 db.ContentRatings.Where(r => r.NutritionPlanId == w.Id).Average(r => (double?)r.Score),
-                db.ContentRatings.Where(r => r.NutritionPlanId == w.Id && r.AccountId == owner).Select(r => (short?)r.Score).FirstOrDefault()))
+                db.ContentRatings.Where(r => r.NutritionPlanId == w.Id && r.AccountId == owner).Select(r => (short?)r.Score).FirstOrDefault(),
+                db.Enrollments.Count(e => e.NutritionPlanId == w.Id && e.Status == EnrollmentStatus.Active)))
             .ToListAsync(ct);
-
-        return Rank(workouts, interests, CatalogKind.Workout).Concat(Rank(plans, interests, CatalogKind.Nutrition)).ToList();
+        return [.. Recommender.Rank(member, workouts, 3), .. Recommender.Rank(member, plans, 3)];
     }
 
-    private static IEnumerable<RecommendationDto> Rank(IReadOnlyList<Content> content, HashSet<string> interests, CatalogKind kind)
+    private async Task<MemberSignals> Signals(string owner, CancellationToken ct)
     {
-        var liked = content.Where(c => c.MyScore >= 4)
-            .SelectMany(c => Words(c.Name + " " + c.Description)).ToHashSet(StringComparer.Ordinal);
-        return content.Where(c => c.MyScore is null or >= 3).Select(c =>
-        {
-            var words = Words(c.Name + " " + c.Description);
-            var explicitMatches = words.Intersect(interests).OrderBy(word => word).Take(8).ToArray();
-            var feedbackMatches = words.Intersect(liked).Take(8).Count();
-            var relevance = 3 * explicitMatches.Length + feedbackMatches;
-            var reason = explicitMatches.Length > 0 ? "Podudara se s interesima: " + string.Join(", ", explicitMatches)
-                : feedbackMatches > 0 ? "Slično sadržaju koji ste visoko ocijenili."
-                : c.Votes > 0 ? $"Prosječna ocjena {c.Average:0.0}/5 iz {c.Votes} ocjena."
-                : "Dostupno u katalogu; još nema ocjena.";
-            return (c, relevance, reason);
-        }).OrderByDescending(x => x.relevance).ThenByDescending(x => x.c.Average)
-          .ThenByDescending(x => x.c.Votes).ThenBy(x => x.c.Id).Take(3)
-          .Select(x => new RecommendationDto(x.c.Id, kind, x.c.Name, x.reason, x.c.Average));
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var recent = today.AddDays(-90);
+        var account = await db.Accounts.Where(a => a.Id == owner).Select(a => new { a.Goal, a.BirthDate }).SingleAsync(ct);
+        var weight = await db.ProgressEntries.Where(e => e.OwnerId == owner && e.Metric == ProgressMetric.Weight)
+            .OrderByDescending(e => e.Day).ThenByDescending(e => e.Id)
+            .Select(e => new ProgressDto(e.Id, e.Day, e.Metric, e.Value, e.HeightCm)).FirstOrDefaultAsync(ct);
+
+        var types = await db.WorkoutLogs.Where(l => l.AccountId == owner && l.Day >= recent).GroupBy(l => l.Type)
+            .Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct);
+        foreach (var type in await db.Enrollments.Where(e => e.AccountId == owner && e.WorkoutId != null &&
+                     e.Status != EnrollmentStatus.Cancelled).Select(e => e.Workout!.Type).ToListAsync(ct))
+            types[type] = types.GetValueOrDefault(type) + 1;
+        var diets = await db.Enrollments.Where(e => e.AccountId == owner && e.NutritionPlanId != null && e.Status != EnrollmentStatus.Cancelled)
+            .GroupBy(e => e.NutritionPlan!.DietType).Select(g => new { g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.Key, x => x.Count, ct);
+
+        return new(await Interests(owner, ct) ?? "", account.Goal,
+            account.BirthDate <= today.AddYears(-18) ? weight?.Bmi : null,
+            await db.WorkoutLogs.CountAsync(l => l.AccountId == owner, ct), types, diets);
     }
 }
