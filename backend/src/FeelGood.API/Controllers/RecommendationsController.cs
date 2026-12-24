@@ -17,8 +17,11 @@ public sealed class RecommendationsController(RecommendationStore store) : Contr
     private string Owner => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
 
     [HttpGet]
-    public async Task<IActionResult> Get(CancellationToken ct) =>
-        Ok(new { interests = await store.Interests(Owner, ct), items = await store.Recommend(Owner, ct) });
+    public async Task<IActionResult> Get(CancellationToken ct)
+    {
+        var items = await store.Recommend(Owner, ct);
+        return Ok(new { interests = await store.Interests(Owner, ct), enabled = items is not null, items = items ?? [] });
+    }
 
     [HttpPut("interests")]
     public async Task<IActionResult> SetInterests(InterestsInput input, CancellationToken ct)

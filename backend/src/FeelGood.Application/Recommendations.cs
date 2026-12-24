@@ -20,15 +20,16 @@ public sealed record RecommendationContent(int Id, CatalogKind Kind, string Name
     FitnessGoal? Goal, WorkoutType? Type, WorkoutDifficulty? Difficulty, DietType? Diet, int? DailyCalories,
     int Votes, double? Average, short? MyScore, int Enrolled);
 
+/// <summary>The most points each signal can give. Administrators can change them.</summary>
+public sealed record RecommendationWeights(double Interest = 3, double Goal = 3, double Activity = 2, double Rating = 1.5,
+    double Bmi = 1.5, double Level = 1, double Popularity = 0.5);
+
 /// <summary>
 /// Content-based filtering with weighted scores: the member's profile is compared with the attributes of each item.
 /// Without any signals the most popular and best rated content is offered.
 /// </summary>
 public static class Recommender
 {
-    private const double InterestWeight = 3, GoalWeight = 3, ActivityWeight = 2, RatingWeight = 1.5,
-        BmiWeight = 1.5, LevelWeight = 1, PopularityWeight = 0.5;
-
     private static readonly Dictionary<FitnessGoal, string> Goals = new()
     {
         [FitnessGoal.LoseWeight] = "Smanjiti težinu", [FitnessGoal.BuildMuscle] = "Povećati mišićnu masu",
@@ -45,20 +46,22 @@ public static class Recommender
         [DietType.Vegan] = "Veganska", [DietType.Keto] = "Keto", [DietType.HighProtein] = "Visokoproteinska"
     };
 
-    public static IReadOnlyList<RecommendationDto> Rank(MemberSignals member, IReadOnlyList<RecommendationContent> content, int count)
+    public static IReadOnlyList<RecommendationDto> Rank(MemberSignals member, IReadOnlyList<RecommendationContent> content, int count,
+        RecommendationWeights? weights = null)
     {
+        weights ??= new();
         var interests = Words(member.Interests);
         return content
             // Followed content is already known, and low ratings mean "not for me".
             .Where(x => !x.Following && (x.MyScore is null || x.MyScore >= 3))
             .Select(x =>
             {
-                var signals = Signals(member, interests, x, content).ToList();
+                var signals = Signals(member, weights, interests, x, content).ToList();
                 var popularity = Popularity(x);
                 var reasons = signals.Where(s => s.Score > 0.2 && s.Reason is not null)
                     .OrderByDescending(s => s.Score).Take(2).Select(s => s.Reason);
                 var reason = string.Join(" ", reasons);
-                return (Item: x, Score: signals.Sum(s => s.Score) + PopularityWeight * popularity,
+                return (Item: x, Score: signals.Sum(s => s.Score) + weights.Popularity * popularity,
                     Reason: reason.Length > 0 ? reason : PopularityReason(x));
             })
             .OrderByDescending(x => x.Score).ThenByDescending(x => x.Item.Votes).ThenBy(x => x.Item.Id).Take(count)
@@ -66,42 +69,42 @@ public static class Recommender
             .ToList();
     }
 
-    private static IEnumerable<(double Score, string? Reason)> Signals(MemberSignals member, IReadOnlyList<string> interests,
-        RecommendationContent item, IReadOnlyList<RecommendationContent> all)
+    private static IEnumerable<(double Score, string? Reason)> Signals(MemberSignals member, RecommendationWeights weights,
+        IReadOnlyList<string> interests, RecommendationContent item, IReadOnlyList<RecommendationContent> all)
     {
         var category = item.Type is { } type ? Types.GetValueOrDefault(type) : item.Diet is { } diet ? Diets.GetValueOrDefault(diet) : null;
 
         var words = Words($"{item.Text} {category} {(item.Goal is { } g ? Goals[g] : "")}");
         var matches = interests.Where(interest => words.Any(word => SameWord(interest, word))).Take(3).ToList();
         if (matches.Count > 0)
-            yield return (InterestWeight * matches.Count / 3, $"Podudara se s interesima: {string.Join(", ", matches)}.");
+            yield return (weights.Interest * matches.Count / 3, $"Podudara se s interesima: {string.Join(", ", matches)}.");
 
         var underweight = member.AdultBmi < 18.5m;
         // Losing more weight is never suggested to an underweight member, whatever goal is chosen.
         if (item.Goal is { } goal && goal == member.Goal && !(underweight && goal == FitnessGoal.LoseWeight))
-            yield return (GoalWeight, $"Odgovara vašem cilju: {Goals[goal]}.");
+            yield return (weights.Goal, $"Odgovara vašem cilju: {Goals[goal]}.");
 
         if (Bmi(member.AdultBmi, item) is var bmi and not 0)
-            yield return (BmiWeight * bmi, "Prilagođeno vašem BMI-ju.");
+            yield return (weights.Bmi * bmi, "Prilagođeno vašem BMI-ju.");
 
         var (mine, total) = item.Type is { } t
             ? (member.WorkoutTypes.GetValueOrDefault(t), member.WorkoutTypes.Values.Sum())
             : (item.Diet is { } d ? member.DietTypes.GetValueOrDefault(d) : 0, member.DietTypes.Values.Sum());
         if (category is not null && mine > 0)
-            yield return (ActivityWeight * mine / total, item.Kind == CatalogKind.Workout
+            yield return (weights.Activity * mine / total, item.Kind == CatalogKind.Workout
                 ? $"Slično treninzima koje radite: {category}." : $"Slično planovima koje pratite: {category}.");
 
         if (category is not null)
         {
             var scores = all.Where(x => x.Id != item.Id && x.MyScore is not null && x.Type == item.Type && x.Diet == item.Diet)
                 .Select(x => (x.MyScore!.Value - 3) / 2.0).ToList();
-            if (scores.Count > 0) yield return (RatingWeight * scores.Average(), "Slično sadržaju koji ste visoko ocijenili.");
+            if (scores.Count > 0) yield return (weights.Rating * scores.Average(), "Slično sadržaju koji ste visoko ocijenili.");
         }
 
         if (item.Difficulty is { } difficulty && member.LoggedWorkouts > 0)
         {
             var level = member.LoggedWorkouts < 10 ? 1 : member.LoggedWorkouts < 40 ? 2 : 3;
-            yield return (LevelWeight * (1 - Math.Abs((int)difficulty - level)), null);
+            yield return (weights.Level * (1 - Math.Abs((int)difficulty - level)), null);
         }
     }
 

@@ -20,6 +20,10 @@ public sealed class PaymentStore(FeelGoodDb db, IPaymentGateway gateway, ILogger
         x.Refunds.OrderByDescending(r => r.Id).Select(r => new RefundDto(r.Status, r.Reason, r.AdminNote, r.CreatedAt,
             r.ResolvedAt, r.Status == RefundStatus.Approved && r.StripeRefundId == null)).FirstOrDefault());
 
+    /// <summary>Waits for a decision, or for Stripe to confirm an approved refund.</summary>
+    public static readonly Expression<Func<RefundRequest, bool>> OpenRefund =
+        x => x.Status == RefundStatus.Pending || x.Status == RefundStatus.Approved && x.StripeRefundId == null;
+
     // Plans
 
     public async Task<IReadOnlyList<MembershipPlanDto>> Plans(bool includeInactive, CancellationToken ct) =>
@@ -64,8 +68,10 @@ public sealed class PaymentStore(FeelGoodDb db, IPaymentGateway gateway, ILogger
     public async Task<MyMembership> Mine(string owner, CancellationToken ct)
     {
         var premium = await HasPremium(owner, ct);
-        return new(premium, premium ? await LastEnd(owner, ct) : null, gateway.Enabled);
+        return new(premium, premium ? await LastEnd(owner, ct) : null, gateway.Enabled && await Selling(ct));
     }
+
+    private Task<bool> Selling(CancellationToken ct) => db.PlatformSettings.Select(x => x.PremiumSales).SingleAsync(ct);
 
     private Task<DateTime?> LastEnd(string owner, CancellationToken ct) =>
         db.Memberships.Where(x => x.AccountId == owner && x.RevokedAt == null).MaxAsync(x => (DateTime?)x.EndsAt, ct);
@@ -73,11 +79,21 @@ public sealed class PaymentStore(FeelGoodDb db, IPaymentGateway gateway, ILogger
     // Payments
 
     public async Task<Page<PaymentDto>> Payments(string? owner, PaymentStatus? status, bool openRefund, string? search,
-        int page, int size, CancellationToken ct)
+        DateOnly? from, DateOnly? to, int page, int size, CancellationToken ct)
     {
         var query = db.Payments.AsNoTracking();
         if (owner is not null) query = query.Where(x => x.AccountId == owner);
         if (status is { } value) query = query.Where(x => x.Status == value);
+        if (from is { } first)
+        {
+            var start = first.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            query = query.Where(x => x.CreatedAt >= start);
+        }
+        if (to is { } last)
+        {
+            var end = last.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc).AddDays(1);
+            query = query.Where(x => x.CreatedAt < end);
+        }
         if (openRefund)
             query = query.Where(x => x.Refunds.Any(r => r.Status == RefundStatus.Pending ||
                 r.Status == RefundStatus.Approved && r.StripeRefundId == null));
@@ -96,6 +112,7 @@ public sealed class PaymentStore(FeelGoodDb db, IPaymentGateway gateway, ILogger
     public async Task<(int PaymentId, string Url)?> Checkout(string owner, int planId, string returnUrl, CancellationToken ct)
     {
         if (!gateway.Enabled) throw new PaymentProblem("Plaćanje još nije podešeno.", true);
+        if (!await Selling(ct)) throw new PaymentProblem("Kupovina članarine trenutno nije moguća.");
         var plan = await db.MembershipPlans.AsNoTracking().SingleOrDefaultAsync(x => x.Id == planId && x.Active, ct);
         if (plan is null) return null;
 
@@ -185,7 +202,7 @@ public sealed class PaymentStore(FeelGoodDb db, IPaymentGateway gateway, ILogger
             AccountId = payment.AccountId, PaymentId = payment.Id, StartsAt = start, EndsAt = start.AddDays(payment.DurationDays)
         };
         db.Memberships.Add(membership);
-        Notify(payment, "Uplata je uspješna", $"{payment.PlanName}: Premium članarina vrijedi do {membership.EndsAt:yyyy-MM-dd}.");
+        await Notify(payment, "Uplata je uspješna", $"{payment.PlanName}: Premium članarina vrijedi do {membership.EndsAt:yyyy-MM-dd}.", ct);
     }
 
     // Refunds
@@ -225,7 +242,7 @@ public sealed class PaymentStore(FeelGoodDb db, IPaymentGateway gateway, ILogger
             }
             request.Status = RefundStatus.Rejected;
             request.ResolvedAt = DateTime.UtcNow;
-            Notify(payment, "Zahtjev za povrat je odbijen", $"{payment.PlanName}: {request.AdminNote}");
+            await Notify(payment, "Zahtjev za povrat je odbijen", $"{payment.PlanName}: {request.AdminNote}", ct);
         }, ct), ct);
         if (key is null) return found;
 
@@ -272,15 +289,16 @@ public sealed class PaymentStore(FeelGoodDb db, IPaymentGateway gateway, ILogger
         if (unused > TimeSpan.Zero)
             foreach (var later in memberships.Where(x => x != refunded && x.StartsAt >= refunded.EndsAt))
                 (later.StartsAt, later.EndsAt) = (later.StartsAt - unused, later.EndsAt - unused);
-        Notify(payment, "Povrat novca je odobren", $"{payment.PlanName}: vraćeno je {payment.Amount:0.00} KM, a ova članarina više ne vrijedi.");
+        await Notify(payment, "Povrat novca je odobren", $"{payment.PlanName}: vraćeno je {payment.Amount:0.00} KM, a ova članarina više ne vrijedi.", ct);
     }
 
     // Helpers
 
-    private void Notify(Payment payment, string title, string body) => db.MemberNotices.Add(new()
+    private async Task Notify(Payment payment, string title, string body, CancellationToken ct)
     {
-        OwnerId = payment.AccountId, Title = title, Body = body, At = DateTime.UtcNow
-    });
+        if (await db.PlatformSettings.Select(x => x.PaymentNotices).SingleAsync(ct))
+            db.MemberNotices.Add(new() { OwnerId = payment.AccountId, Title = title, Body = body, At = DateTime.UtcNow });
+    }
 
     private static async Task<T> Ask<T>(Func<Task<T>> question)
     {

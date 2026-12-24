@@ -71,63 +71,105 @@ Widget _adminPanel(_CatalogState state, BuildContext context) {
                         ],
                       ),
                     ),
-                    nav(
-                      'Kontrolna tabla',
-                      Icons.dashboard_outlined,
-                      dashboard,
-                      () => state.selectDashboard(true),
-                    ),
-                    nav(
-                      'Treninzi',
-                      Icons.fitness_center,
-                      !dashboard && !nutrition,
-                      () => state.selectCatalog(false),
-                    ),
-                    nav(
-                      'Planovi ishrane',
-                      Icons.restaurant_menu,
-                      !dashboard && nutrition,
-                      () => state.selectCatalog(true),
-                    ),
-                    nav('Korisnici', Icons.people_outline, false, () async {
-                      await Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => _AdminAccounts(api: state.api),
-                        ),
-                      );
-                      if (state.mounted) state.refreshSession();
-                    }),
-                    nav('Konsultacije', Icons.event_available, false, () async {
-                      await Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) =>
-                              _ConsultationsPage(api: state.api, admin: true),
-                        ),
-                      );
-                      if (state.mounted) state.refreshSession();
-                    }),
-                    nav('Članarine', Icons.credit_card, false, () async {
-                      await Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => _AdminPayments(api: state.api),
-                        ),
-                      );
-                      if (state.mounted) state.refreshSession();
-                    }),
-                    nav(
-                      'Izvještaji',
-                      Icons.picture_as_pdf_outlined,
-                      false,
-                      () async {
-                        await Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => _ReportsPage(api: state.api),
+                    // Scrolls when the window is too low for every item.
+                    Expanded(
+                      child: ListView(
+                        padding: EdgeInsets.zero,
+                        children: [
+                          nav(
+                            'Kontrolna tabla',
+                            Icons.dashboard_outlined,
+                            dashboard,
+                            () => state.selectDashboard(true),
                           ),
-                        );
-                        if (state.mounted) state.refreshSession();
-                      },
+                          nav(
+                            'Treninzi',
+                            Icons.fitness_center,
+                            !dashboard && !nutrition,
+                            () => state.selectCatalog(false),
+                          ),
+                          nav(
+                            'Planovi ishrane',
+                            Icons.restaurant_menu,
+                            !dashboard && nutrition,
+                            () => state.selectCatalog(true),
+                          ),
+                          nav(
+                            'Korisnici',
+                            Icons.people_outline,
+                            false,
+                            () async {
+                              await Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) =>
+                                      _AdminAccounts(api: state.api),
+                                ),
+                              );
+                              if (state.mounted) state.refreshSession();
+                            },
+                          ),
+                          nav(
+                            'Konsultacije',
+                            Icons.event_available,
+                            false,
+                            () async {
+                              await Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => _ConsultationsPage(
+                                    api: state.api,
+                                    admin: true,
+                                  ),
+                                ),
+                              );
+                              if (state.mounted) state.refreshSession();
+                            },
+                          ),
+                          nav('Članarine', Icons.credit_card, false, () async {
+                            await Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => _AdminPayments(api: state.api),
+                              ),
+                            );
+                            if (state.mounted) state.refreshSession();
+                          }),
+                          nav(
+                            'Izvještaji',
+                            Icons.picture_as_pdf_outlined,
+                            false,
+                            () async {
+                              await Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => _ReportsPage(api: state.api),
+                                ),
+                              );
+                              if (state.mounted) state.refreshSession();
+                            },
+                          ),
+                          nav('Ocjene', Icons.star_outline, false, () async {
+                            await Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => _AdminRatings(api: state.api),
+                              ),
+                            );
+                            if (state.mounted) state.refreshSession();
+                          }),
+                          nav(
+                            'Postavke',
+                            Icons.settings_outlined,
+                            false,
+                            () async {
+                              await Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) =>
+                                      _AdminSettings(api: state.api),
+                                ),
+                              );
+                              if (state.mounted) state.refreshSession();
+                            },
+                          ),
+                        ],
+                      ),
                     ),
-                    const Spacer(),
                     nav(
                       'Odjava',
                       Icons.logout,
@@ -202,7 +244,7 @@ Widget _adminPanel(_CatalogState state, BuildContext context) {
                               const SizedBox(height: 5),
                               Text(
                                 dashboard
-                                    ? 'Pregled sadržaja platforme Feel Good.'
+                                    ? 'Pregled aktivnosti platforme Feel Good.'
                                     : (nutrition
                                           ? 'Upravljajte planovima, obrocima i kalorijama.'
                                           : 'Upravljajte programima vježbanja.'),
@@ -236,6 +278,21 @@ Widget _adminPanel(_CatalogState state, BuildContext context) {
                       ),
                     const SizedBox(height: 24),
                     if (dashboard) ...[
+                      _PlatformStats(
+                        api: state.api,
+                        version: state.statsVersion,
+                        onSessionEnded: state.refreshSession,
+                      ),
+                      const SizedBox(height: 28),
+                      const Text(
+                        'Sadržaj',
+                        style: TextStyle(
+                          color: _ink,
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
                       Wrap(
                         spacing: 14,
                         runSpacing: 14,
@@ -417,7 +474,7 @@ Widget _surface(Widget child) => Material(
   child: child,
 );
 
-Widget _metric(String label, int? value, IconData icon, Color color) =>
+Widget _metric(String label, Object? value, IconData icon, Color color) =>
     SizedBox(
       width: 210,
       child: _surface(
@@ -431,12 +488,15 @@ Widget _metric(String label, int? value, IconData icon, Color color) =>
                   children: [
                     Text(label, style: const TextStyle(color: _muted)),
                     const SizedBox(height: 6),
-                    Text(
-                      value?.toString() ?? '—',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 25,
-                        color: _ink,
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        value?.toString() ?? '—',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 25,
+                          color: _ink,
+                        ),
                       ),
                     ),
                   ],

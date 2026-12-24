@@ -63,8 +63,15 @@ On mobile, open **Napredak** to record calories, water, weight with height,
 or body measurements. The page shows today's totals, the latest weight and
 BMI, and paginated history. Register an account on mobile for separate progress records. The shared
 member demo login always opens the same account. The desktop **Korisnici**
-page supports search by name, username and email and lets administrators
-activate or deactivate member accounts.
+page supports search by name, username and email. Administrators add members
+and trainers there, edit, activate or deactivate them and see their history.
+Deleting an account removes personal data for good; payments, bookings,
+messages and ratings stay without the person's name.
+
+**Kontrolna tabla** shows current numbers and monthly charts of new members,
+bookings, sold memberships and revenue. **Ocjene** hides unsuitable ratings
+from averages and recommendations. **Postavke** controls membership sales,
+notices and recommendations.
 
 Members choose **Započni** in the details of a workout or nutrition plan to
 follow it. **Aktivnost** shows followed programs, logged workouts, monthly
@@ -78,7 +85,8 @@ refunds in **Članarine**.
 
 In **Konsultacije**, the administrator adds a slot for the seeded demo
 trainer. Members can book available slots, review their own bookings and
-cancel before the slot starts. Administrators can confirm, reject with a
+cancel before the slot starts. Slots without bookings can be moved, and
+slots without an active booking can be deleted. Administrators can confirm, reject with a
 reason, cancel or mark completed after the slot ends. Each status change is
 recorded. In **Obavijesti**, members receive consultation updates and can mark
 them read. The view refreshes automatically while open.
@@ -87,7 +95,7 @@ A trainer can sign in through the desktop app to add their own slots,
 manage bookings and message their assigned members. Members open **Poruke**
 in **Moje rezervacije**. Only the participants can read or send messages.
 **Izvještaji** exports printable reports for accounts, both catalogs and
-consultations. **Napredak** charts up to 14 recorded weights.
+consultations, and for transactions in a chosen period. **Napredak** charts up to 14 recorded weights.
 
 Members can save interests under **Preporuke** and rate published content
 in its details. Recommendations use content-based filtering: each item gets
@@ -95,7 +103,7 @@ points for matching the member's interests, goal, BMI of the last recorded
 weight (adults only), recently logged or followed types, own ratings and
 experience. The two strongest signals are shown as the explanation. Members
 without any signals see the best rated and most followed content. The weights
-are in `backend/src/FeelGood.Application/Recommendations.cs`.
+can be changed in **Postavke** on desktop.
 
 ## Turn on Stripe test payments
 
@@ -125,5 +133,4 @@ and never touch your own data:
 - RabbitMQ, separate email worker and delivery tests. The worker project in
   the solution is currently a scaffold and is not part of Compose.
 - Notifications for other events.
-- Add moderation and further dashboard metrics. Add the transaction report.
 - Android and Windows release verification, repository and submission.

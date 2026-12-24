@@ -61,7 +61,7 @@ public sealed class AccountsController(AccountStore accounts, IPasswordHasher<Ac
             Value = weight, HeightCm = input.HeightCm
         } : null;
         if (!await accounts.Add(account, firstWeight, ct))
-            return Conflict(new ProblemDetails { Detail = "Korisničko ime ili email već postoji." });
+            return Taken();
         return StatusCode(StatusCodes.Status201Created, AccountDto.From(account));
     }
 
@@ -135,6 +135,35 @@ public sealed class AccountsController(AccountStore accounts, IPasswordHasher<Ac
     public Task<Page<AccountDto>> Accounts([StringLength(120)] string? search,
         [Range(1, 1000000)] int page = 1, [Range(1, 100)] int size = 20, CancellationToken ct = default) =>
         accounts.List(search, page, size, ct);
+
+    [HttpPost("api/admin/accounts"), Authorize(Roles = AccountRoles.Admin)]
+    public async Task<ActionResult<AccountDto>> AddAccount(NewAccountInput input, CancellationToken ct)
+    {
+        var account = new Account
+        {
+            Id = Guid.NewGuid().ToString("N"), Username = input.Username.ToLowerInvariant(),
+            Email = input.Email.Trim().ToLowerInvariant(), FirstName = input.FirstName.Trim(), LastName = input.LastName.Trim(),
+            Role = input.Role, PasswordHash = "", CreatedAt = DateTime.UtcNow,
+            Specialty = input.Role == AccountRoles.Trainer ? input.Specialty : null
+        };
+        account.PasswordHash = passwordHasher.HashPassword(account, input.Password);
+        return await accounts.Add(account, null, ct) ? StatusCode(StatusCodes.Status201Created, AccountDto.From(account)) : Taken();
+    }
+
+    [HttpPut("api/admin/accounts/{id}"), Authorize(Roles = AccountRoles.Admin)]
+    public async Task<IActionResult> EditAccount(string id, EditAccountInput input, CancellationToken ct)
+    {
+        var account = await accounts.Find(id, ct);
+        if (account is null) return NotFound();
+        if (account.Role == AccountRoles.Admin) return BadRequest(new ProblemDetails { Detail = "Administratorski račun je zaštićen." });
+        account.Email = input.Email.Trim().ToLowerInvariant();
+        account.FirstName = input.FirstName.Trim();
+        account.LastName = input.LastName.Trim();
+        if (account.Role == AccountRoles.Trainer) account.Specialty = input.Specialty;
+        return await accounts.TrySave(ct) ? NoContent() : Taken();
+    }
+
+    private ConflictObjectResult Taken() => Conflict(new ProblemDetails { Detail = "Korisničko ime ili email već postoji." });
 
     [HttpPut("api/admin/accounts/{id}/active"), Authorize(Roles = AccountRoles.Admin)]
     public async Task<IActionResult> SetActive(string id, ActivationInput input, CancellationToken ct)

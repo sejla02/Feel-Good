@@ -27,6 +27,7 @@ builder.Services.AddScoped<ConsultationStore>();
 builder.Services.AddScoped<NoticeStore>();
 builder.Services.AddScoped<MessageStore>();
 builder.Services.AddScoped<RecommendationStore>();
+builder.Services.AddScoped<AdminStore>();
 builder.Services.AddScoped<IPasswordHasher<Account>, PasswordHasher<Account>>();
 builder.Services.AddSingleton(key);
 builder.Services.AddScoped<AccountSessions>();
@@ -81,14 +82,14 @@ await using (var scope = app.Services.CreateAsyncScope())
     {
         var account = await db.Accounts.SingleAsync(a => a.Id == id);
         var password = Require(variable);
-        if (string.IsNullOrEmpty(account.PasswordHash))
+        if (string.IsNullOrEmpty(account.PasswordHash) && account.DeletedAt is null)
             account.PasswordHash = hasher.HashPassword(account, password);
     }
     var trainerPassword = builder.Configuration["DEMO_TRAINER_PASSWORD"];
     if (!string.IsNullOrWhiteSpace(trainerPassword))
     {
         var trainer = await db.Accounts.SingleAsync(a => a.Id == "Trainer");
-        if (string.IsNullOrEmpty(trainer.PasswordHash))
+        if (string.IsNullOrEmpty(trainer.PasswordHash) && trainer.DeletedAt is null)
             trainer.PasswordHash = hasher.HashPassword(trainer, trainerPassword);
     }
     await db.SaveChangesAsync();

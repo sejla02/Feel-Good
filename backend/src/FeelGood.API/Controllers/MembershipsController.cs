@@ -30,7 +30,7 @@ public sealed class MembershipsController(PaymentStore store, IPaymentGateway ga
 
     [HttpGet("me/payments"), Authorize(Roles = AccountRoles.Member)]
     public Task<Page<PaymentDto>> MyPayments([Range(1, 1000000)] int page = 1, [Range(1, 100)] int size = 20,
-        CancellationToken ct = default) => store.Payments(Owner, null, false, null, page, size, ct);
+        CancellationToken ct = default) => store.Payments(Owner, null, false, null, null, null, page, size, ct);
 
     [HttpPost("me/payments"), Authorize(Roles = AccountRoles.Member)]
     public Task<IActionResult> Checkout(CheckoutInput input, CancellationToken ct) => Handle(async () =>
@@ -48,8 +48,9 @@ public sealed class MembershipsController(PaymentStore store, IPaymentGateway ga
 
     [HttpGet("payments"), Authorize(Roles = AccountRoles.Admin)]
     public Task<Page<PaymentDto>> Payments(PaymentStatus? status, bool openRefund = false, [StringLength(120)] string? search = null,
+        DateOnly? from = null, DateOnly? to = null,
         [Range(1, 1000000)] int page = 1, [Range(1, 100)] int size = 20, CancellationToken ct = default) =>
-        store.Payments(null, status, openRefund, search, page, size, ct);
+        store.Payments(null, status, openRefund, search, from, to, page, size, ct);
 
     [HttpPut("payments/{id:int}/refund"), Authorize(Roles = AccountRoles.Admin)]
     public Task<IActionResult> Decide(int id, RefundDecision input, CancellationToken ct) => Handle(async () =>

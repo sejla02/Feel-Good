@@ -20,8 +20,8 @@ public sealed class RecommendationStore(FeelGoodDb db, IMemberships memberships)
         if (kind == CatalogKind.Workout && await db.Workouts.AnyAsync(w => w.Id == id && w.Published, ct))
         {
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "ContentRatings" ("AccountId","WorkoutId","Score") VALUES ({owner},{id},{score})
-                ON CONFLICT ("AccountId","WorkoutId") DO UPDATE SET "Score"=EXCLUDED."Score"
+                INSERT INTO "ContentRatings" ("AccountId","WorkoutId","Score","RatedAt") VALUES ({owner},{id},{score},{DateTime.UtcNow})
+                ON CONFLICT ("AccountId","WorkoutId") DO UPDATE SET "Score"=EXCLUDED."Score", "RatedAt"=EXCLUDED."RatedAt"
                 """, ct);
             return true;
         }
@@ -29,40 +29,50 @@ public sealed class RecommendationStore(FeelGoodDb db, IMemberships memberships)
             return false;
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "ContentRatings" ("AccountId","NutritionPlanId","Score") VALUES ({owner},{id},{score})
-            ON CONFLICT ("AccountId","NutritionPlanId") DO UPDATE SET "Score"=EXCLUDED."Score"
+            INSERT INTO "ContentRatings" ("AccountId","NutritionPlanId","Score","RatedAt") VALUES ({owner},{id},{score},{DateTime.UtcNow})
+            ON CONFLICT ("AccountId","NutritionPlanId") DO UPDATE SET "Score"=EXCLUDED."Score", "RatedAt"=EXCLUDED."RatedAt"
             """, ct);
         return true;
     }
 
-    public async Task<IReadOnlyList<RecommendationDto>> Recommend(string owner, CancellationToken ct)
+    /// <returns>Null when an administrator switched recommendations off.</returns>
+    public async Task<IReadOnlyList<RecommendationDto>?> Recommend(string owner, CancellationToken ct)
     {
+        var settings = await db.PlatformSettings.AsNoTracking().SingleAsync(ct);
+        if (!settings.RecommendationsEnabled) return null;
+        var weights = new RecommendationWeights((double)settings.InterestWeight, (double)settings.GoalWeight,
+            (double)settings.ActivityWeight, (double)settings.RatingWeight, (double)settings.BmiWeight,
+            (double)settings.LevelWeight, (double)settings.PopularityWeight);
         var member = await Signals(owner, ct);
         var premium = await memberships.HasPremium(owner, ct);
         var workouts = await db.Workouts.AsNoTracking().Where(w => w.Published)
-            .OrderByDescending(w => db.ContentRatings.Count(r => r.WorkoutId == w.Id)).ThenBy(w => w.Id).Take(500)
+            .OrderByDescending(w => db.VisibleRatings.Count(r => r.WorkoutId == w.Id)).ThenBy(w => w.Id).Take(500)
             .Select(w => new RecommendationContent(w.Id, CatalogKind.Workout, w.Name,
                 // The reason must not reveal words from a description that is locked.
                 w.Premium && !premium ? w.Name : w.Name + " " + w.Description, w.Premium,
                 db.Enrollments.Any(e => e.WorkoutId == w.Id && e.AccountId == owner && e.Status == EnrollmentStatus.Active),
                 w.Goal, w.Type, w.Difficulty, null, null,
-                db.ContentRatings.Count(r => r.WorkoutId == w.Id),
-                db.ContentRatings.Where(r => r.WorkoutId == w.Id).Average(r => (double?)r.Score),
+                db.VisibleRatings.Count(r => r.WorkoutId == w.Id),
+                db.VisibleRatings.Where(r => r.WorkoutId == w.Id).Average(r => (double?)r.Score),
                 db.ContentRatings.Where(r => r.WorkoutId == w.Id && r.AccountId == owner).Select(r => (short?)r.Score).FirstOrDefault(),
                 db.Enrollments.Count(e => e.WorkoutId == w.Id && e.Status == EnrollmentStatus.Active)))
             .ToListAsync(ct);
         var plans = await db.NutritionPlans.AsNoTracking().Where(w => w.Published)
-            .OrderByDescending(w => db.ContentRatings.Count(r => r.NutritionPlanId == w.Id)).ThenBy(w => w.Id).Take(500)
+            .OrderByDescending(w => db.VisibleRatings.Count(r => r.NutritionPlanId == w.Id)).ThenBy(w => w.Id).Take(500)
             .Select(w => new RecommendationContent(w.Id, CatalogKind.Nutrition, w.Name,
                 w.Premium && !premium ? w.Name : w.Name + " " + w.Description + " " + w.MealSchedule, w.Premium,
                 db.Enrollments.Any(e => e.NutritionPlanId == w.Id && e.AccountId == owner && e.Status == EnrollmentStatus.Active),
                 w.Goal, null, null, w.DietType, w.DailyCalories,
-                db.ContentRatings.Count(r => r.NutritionPlanId == w.Id),
-                db.ContentRatings.Where(r => r.NutritionPlanId == w.Id).Average(r => (double?)r.Score),
+                db.VisibleRatings.Count(r => r.NutritionPlanId == w.Id),
+                db.VisibleRatings.Where(r => r.NutritionPlanId == w.Id).Average(r => (double?)r.Score),
                 db.ContentRatings.Where(r => r.NutritionPlanId == w.Id && r.AccountId == owner).Select(r => (short?)r.Score).FirstOrDefault(),
                 db.Enrollments.Count(e => e.NutritionPlanId == w.Id && e.Status == EnrollmentStatus.Active)))
             .ToListAsync(ct);
-        return [.. Recommender.Rank(member, workouts, 3), .. Recommender.Rank(member, plans, 3)];
+        return
+        [
+            .. Recommender.Rank(member, workouts, settings.RecommendationsPerKind, weights),
+            .. Recommender.Rank(member, plans, settings.RecommendationsPerKind, weights)
+        ];
     }
 
     private async Task<MemberSignals> Signals(string owner, CancellationToken ct)

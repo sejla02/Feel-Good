@@ -14,6 +14,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
 part 'admin_panel.dart';
+part 'administration_page.dart';
 part 'progress_page.dart';
 part 'accounts_page.dart';
 part 'activity_page.dart';
@@ -177,7 +178,10 @@ class _CatalogState extends State<_Catalog> {
     });
   }
 
-  void refreshSession() => setState(() {});
+  /// Changes when the numbers on the dashboard may be out of date.
+  int statsVersion = 0;
+
+  void refreshSession() => setState(() => statsVersion++);
 
   void selectDashboard(bool selected) =>
       setState(() => showDashboard = selected);

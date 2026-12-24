@@ -119,6 +119,26 @@ class _ConsultationsPageState extends State<_ConsultationsPage> {
     });
   }
 
+  Future<void> moveSlot(Json slot) => run(() async {
+    final input = await showDialog<Json>(
+      context: context,
+      builder: (_) => _SlotForm(trainers: const [], slot: slot),
+    );
+    if (input == null) return;
+    await widget.api.send('PUT', '$_consultations/slots/${slot['id']}', input);
+    await load(page);
+  });
+
+  Future<void> deleteSlot(Json slot) => run(() async {
+    if (!await confirm(
+      'Obrisati termin?',
+      "${slot['trainer']} · ${_slotTime(slot['startsAt'] as String)}",
+    ))
+      return;
+    await widget.api.send('DELETE', '$_consultations/slots/${slot['id']}');
+    await load(items.length == 1 && page > 1 ? page - 1 : page);
+  });
+
   Future<void> book(Json slot) async {
     final confirmed = await confirm(
       'Rezervisati termin?',
@@ -311,7 +331,24 @@ class _ConsultationsPageState extends State<_ConsultationsPage> {
                         title: Text(item['trainer'] as String),
                         subtitle: Text(_slotTime(item['startsAt'] as String)),
                         trailing: staff
-                            ? null
+                            ? item['editable'] != true
+                                  ? null
+                                  : Wrap(
+                                      children: [
+                                        TextButton(
+                                          onPressed: busy
+                                              ? null
+                                              : () => moveSlot(item),
+                                          child: const Text('Uredi'),
+                                        ),
+                                        TextButton(
+                                          onPressed: busy
+                                              ? null
+                                              : () => deleteSlot(item),
+                                          child: const Text('Obriši'),
+                                        ),
+                                      ],
+                                    )
                             : TextButton(
                                 onPressed: busy ? null : () => book(item),
                                 child: const Text('Rezerviši'),
@@ -415,38 +452,56 @@ class _ConsultationsPageState extends State<_ConsultationsPage> {
 }
 
 class _SlotForm extends StatefulWidget {
-  const _SlotForm({required this.trainers});
+  const _SlotForm({required this.trainers, this.slot});
   final List<Json> trainers;
+
+  /// The slot to move, or null for a new one.
+  final Json? slot;
 
   @override
   State<_SlotForm> createState() => _SlotFormState();
 }
 
 class _SlotFormState extends State<_SlotForm> {
-  late String trainer = widget.trainers.first['id'] as String;
-  DateTime? date;
-  TimeOfDay? start;
-  int minutes = 30;
+  late final slot = widget.slot;
+  late final current = slot == null
+      ? null
+      : DateTime.parse(slot!['startsAt'] as String).toLocal();
+  late String? trainer = slot == null
+      ? widget.trainers.first['id'] as String
+      : null;
+  late DateTime? date = current;
+  late TimeOfDay? start = current == null
+      ? null
+      : TimeOfDay.fromDateTime(current!);
+  late int minutes = current == null
+      ? 30
+      : DateTime.parse(
+          slot!['endsAt'] as String,
+        ).difference(current!).inMinutes;
   String? error;
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Dodaj termin'),
+    title: Text(slot == null ? 'Dodaj termin' : 'Promijeni termin'),
     content: Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        DropdownButton<String>(
-          value: trainer,
-          onChanged: (value) => setState(() => trainer = value!),
-          items: [
-            for (final entry in widget.trainers)
-              DropdownMenuItem(
-                value: entry['id'] as String,
-                child: Text(entry['name'] as String),
-              ),
-          ],
-        ),
+        if (slot != null)
+          Text(slot!['trainer'] as String)
+        else
+          DropdownButton<String>(
+            value: trainer,
+            onChanged: (value) => setState(() => trainer = value!),
+            items: [
+              for (final entry in widget.trainers)
+                DropdownMenuItem(
+                  value: entry['id'] as String,
+                  child: Text(entry['name'] as String),
+                ),
+            ],
+          ),
         TextButton.icon(
           icon: const Icon(Icons.calendar_today),
           label: Text(date == null ? 'Datum' : _dateKey(date!)),
@@ -476,7 +531,7 @@ class _SlotFormState extends State<_SlotForm> {
           value: minutes,
           onChanged: (value) => setState(() => minutes = value!),
           items: [
-            for (final duration in [15, 30, 45, 60, 90, 120])
+            for (final duration in {15, 30, 45, 60, 90, 120, minutes})
               DropdownMenuItem(value: duration, child: Text('$duration min')),
           ],
         ),
@@ -504,7 +559,7 @@ class _SlotFormState extends State<_SlotForm> {
             time.minute,
           );
           Navigator.pop(context, {
-            'trainerId': trainer,
+            'trainerId': ?trainer,
             'startsAt': at.toUtc().toIso8601String(),
             'endsAt': at
                 .add(Duration(minutes: minutes))

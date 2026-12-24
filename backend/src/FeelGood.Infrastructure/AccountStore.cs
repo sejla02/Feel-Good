@@ -8,7 +8,7 @@ namespace FeelGood.Infrastructure;
 public sealed class AccountStore(FeelGoodDb db)
 {
     public Task<Account?> Find(string id, CancellationToken ct) =>
-        db.Accounts.SingleOrDefaultAsync(a => a.Id == id, ct);
+        db.Accounts.SingleOrDefaultAsync(a => a.Id == id && a.DeletedAt == null, ct);
 
     public Task<Account?> FindLogin(string login, CancellationToken ct)
     {
@@ -20,6 +20,12 @@ public sealed class AccountStore(FeelGoodDb db)
     {
         db.Accounts.Add(account);
         if (firstWeight is not null) db.ProgressEntries.Add(firstWeight);
+        return await TrySave(ct);
+    }
+
+    /// <returns>False when the username or email belongs to another account.</returns>
+    public async Task<bool> TrySave(CancellationToken ct)
+    {
         try { await db.SaveChangesAsync(ct); return true; }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {

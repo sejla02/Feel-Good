@@ -258,6 +258,9 @@ namespace FeelGood.Infrastructure.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTime>("EndsAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -287,8 +290,14 @@ namespace FeelGood.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("character varying(128)");
 
+                    b.Property<DateTime?>("HiddenAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int?>("NutritionPlanId")
                         .HasColumnType("integer");
+
+                    b.Property<DateTime?>("RatedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<short>("Score")
                         .HasColumnType("smallint");
@@ -646,6 +655,69 @@ namespace FeelGood.Infrastructure.Migrations
                     b.ToTable("Payments", t =>
                         {
                             t.HasCheckConstraint("CK_Payment_Status", "\"Status\" BETWEEN 1 AND 4 AND (\"Status\" IN (2,4)) = (\"PaidAt\" IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("FeelGood.Domain.PlatformSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("ActivityWeight")
+                        .HasPrecision(3, 1)
+                        .HasColumnType("numeric(3,1)");
+
+                    b.Property<decimal>("BmiWeight")
+                        .HasPrecision(3, 1)
+                        .HasColumnType("numeric(3,1)");
+
+                    b.Property<bool>("ConsultationNotices")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal>("GoalWeight")
+                        .HasPrecision(3, 1)
+                        .HasColumnType("numeric(3,1)");
+
+                    b.Property<decimal>("InterestWeight")
+                        .HasPrecision(3, 1)
+                        .HasColumnType("numeric(3,1)");
+
+                    b.Property<decimal>("LevelWeight")
+                        .HasPrecision(3, 1)
+                        .HasColumnType("numeric(3,1)");
+
+                    b.Property<bool>("PaymentNotices")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal>("PopularityWeight")
+                        .HasPrecision(3, 1)
+                        .HasColumnType("numeric(3,1)");
+
+                    b.Property<bool>("PremiumSales")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal>("RatingWeight")
+                        .HasPrecision(3, 1)
+                        .HasColumnType("numeric(3,1)");
+
+                    b.Property<bool>("RecommendationsEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("RecommendationsPerKind")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("PlatformSettings", t =>
+                        {
+                            t.HasCheckConstraint("CK_PlatformSettings_Count", "\"RecommendationsPerKind\" BETWEEN 1 AND 10");
+
+                            t.HasCheckConstraint("CK_PlatformSettings_Single", "\"Id\" = 1");
+
+                            t.HasCheckConstraint("CK_PlatformSettings_Weights", "\"InterestWeight\" BETWEEN 0 AND 5 AND \"GoalWeight\" BETWEEN 0 AND 5 AND \"ActivityWeight\" BETWEEN 0 AND 5 AND \"RatingWeight\" BETWEEN 0 AND 5 AND \"BmiWeight\" BETWEEN 0 AND 5 AND \"LevelWeight\" BETWEEN 0 AND 5 AND \"PopularityWeight\" BETWEEN 0 AND 5");
                         });
                 });
 

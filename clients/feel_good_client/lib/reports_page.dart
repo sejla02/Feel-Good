@@ -1,6 +1,6 @@
 part of 'feel_good_client.dart';
 
-enum _Report { accounts, workouts, nutrition, consultations }
+enum _Report { accounts, workouts, nutrition, consultations, transactions }
 
 extension on _Report {
   String get title => switch (this) {
@@ -8,6 +8,7 @@ extension on _Report {
     _Report.workouts => 'Treninzi',
     _Report.nutrition => 'Planovi ishrane',
     _Report.consultations => 'Konsultacije',
+    _Report.transactions => 'Transakcije',
   };
 
   String get route => switch (this) {
@@ -15,6 +16,7 @@ extension on _Report {
     _Report.workouts => '/api/workouts',
     _Report.nutrition => '/api/nutrition-plans',
     _Report.consultations => '/api/consultations/bookings',
+    _Report.transactions => '/api/payments',
   };
 
   List<String> get columns => switch (this) {
@@ -22,6 +24,7 @@ extension on _Report {
     _Report.workouts => ['Naziv', 'Trajanje', 'Status'],
     _Report.nutrition => ['Naziv', 'Trajanje', 'Kalorije dnevno', 'Status'],
     _Report.consultations => ['Član', 'Trener', 'Termin', 'Status'],
+    _Report.transactions => ['Datum', 'Član', 'Članarina', 'Iznos', 'Status'],
   };
 
   List<String> cells(Json row) {
@@ -51,9 +54,27 @@ extension on _Report {
         _slotTime(slot['startsAt'] as String),
         _bookingStatuses[(row['status'] as int) - 1],
       ],
+      _Report.transactions => [
+        _localDay(row['createdAt']),
+        "${row['memberName']}",
+        "${row['planName']}",
+        _price(row['amount']),
+        [
+          _option(_paymentStates, row['status'])!,
+          ?_refundState(row),
+        ].join('\n'),
+      ],
     };
   }
 }
+
+String? _refundState(Json payment) =>
+    switch ((payment['refund'] as Json?)?['status']) {
+      1 => 'Povrat na čekanju',
+      3 => 'Povrat odbijen',
+      2 when payment['status'] != 4 => 'Povrat u obradi',
+      _ => null,
+    };
 
 class _ReportsPage extends StatefulWidget {
   const _ReportsPage({required this.api});
@@ -67,6 +88,7 @@ class _ReportsPageState extends State<_ReportsPage> {
   final search = TextEditingController();
   _Report report = _Report.accounts;
   bool busy = false;
+  DateTimeRange? period;
   String? error;
 
   @override
@@ -79,6 +101,12 @@ class _ReportsPageState extends State<_ReportsPage> {
     if (busy) return;
     final selected = report;
     final term = search.text.trim();
+    final range = selected == _Report.transactions ? period : null;
+    final days = range == null
+        ? ''
+        : '&from=${_dateKey(range.start)}&to=${_dateKey(range.end)}';
+    num income = 0;
+    num returned = 0;
     setState(() {
       busy = true;
       error = null;
@@ -91,7 +119,7 @@ class _ReportsPageState extends State<_ReportsPage> {
       do {
         final data = await widget.api.send(
           'GET',
-          '${selected.route}?size=100&page=$page&search=${Uri.encodeQueryComponent(term)}',
+          '${selected.route}?size=100&page=$page&search=${Uri.encodeQueryComponent(term)}$days',
         );
         total = data['total'] as int;
         if (total > limit)
@@ -100,6 +128,11 @@ class _ReportsPageState extends State<_ReportsPage> {
           );
         final items = (data['items'] as List).cast<Json>();
         rows.addAll(items.map(selected.cells));
+        if (selected == _Report.transactions)
+          for (final item in items) {
+            if (item['status'] == 2) income += item['amount'] as num;
+            if (item['status'] == 4) returned += item['amount'] as num;
+          }
         if (items.isEmpty) break;
         page++;
       } while (rows.length < total && page <= 10);
@@ -134,9 +167,16 @@ class _ReportsPageState extends State<_ReportsPage> {
           ),
           build: (_) => [
             pw.Text(
-              '${_dateKey(DateTime.now())} · ${rows.length} zapisa${term.isEmpty ? '' : ' · Pretraga: $term'}',
+              '${_dateKey(DateTime.now())} · ${rows.length} zapisa${term.isEmpty ? '' : ' · Pretraga: $term'}${range == null ? '' : ' · Period: ${_dateKey(range.start)} – ${_dateKey(range.end)}'}',
               style: const pw.TextStyle(fontSize: 10),
             ),
+            if (selected == _Report.transactions) ...[
+              pw.SizedBox(height: 6),
+              pw.Text(
+                'Prihod: ${_price(income)} · Vraćeno: ${_price(returned)}',
+                style: const pw.TextStyle(fontSize: 12),
+              ),
+            ],
             pw.SizedBox(height: 10),
             if (rows.isEmpty)
               pw.Text('Nema podataka za odabrani izvještaj.')
@@ -197,6 +237,41 @@ class _ReportsPageState extends State<_ReportsPage> {
                 labelText: 'Pretraga (opcionalno)',
               ),
             ),
+            if (report == _Report.transactions)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Wrap(
+                  children: [
+                    TextButton.icon(
+                      icon: const Icon(Icons.date_range),
+                      label: Text(
+                        period == null
+                            ? 'Sav period'
+                            : '${_dateKey(period!.start)} – ${_dateKey(period!.end)}',
+                      ),
+                      onPressed: busy
+                          ? null
+                          : () async {
+                              final selected = await showDateRangePicker(
+                                context: context,
+                                firstDate: DateTime(2020),
+                                lastDate: DateTime.now(),
+                                initialDateRange: period,
+                              );
+                              if (selected != null && mounted)
+                                setState(() => period = selected);
+                            },
+                    ),
+                    if (period != null)
+                      TextButton(
+                        onPressed: busy
+                            ? null
+                            : () => setState(() => period = null),
+                        child: const Text('Ukloni period'),
+                      ),
+                  ],
+                ),
+              ),
             if (error case final message?)
               Text(
                 message,

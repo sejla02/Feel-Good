@@ -20,13 +20,21 @@ public sealed class ConsultationsController(ConsultationStore store) : Controlle
     [HttpGet("slots")]
     public Task<Page<SlotDto>> Slots([StringLength(120)] string? search,
         [Range(1, 1000000)] int page = 1, [Range(1, 100)] int size = 20, CancellationToken ct = default) =>
-        store.Slots(search, page, size, ct);
+        store.Slots(Owner, Role, search, page, size, ct);
 
     [HttpPost("slots"), Authorize(Roles = AccountRoles.Admin + "," + AccountRoles.Trainer)]
     public Task<IActionResult> AddSlot(SlotInput input, CancellationToken ct) =>
         Role == AccountRoles.Trainer && input.TrainerId != Owner
             ? Task.FromResult<IActionResult>(Forbid())
             : Handle(async () => StatusCode(201, await store.AddSlot(input, ct)));
+
+    [HttpPut("slots/{id:int}"), Authorize(Roles = AccountRoles.Admin + "," + AccountRoles.Trainer)]
+    public Task<IActionResult> MoveSlot(int id, SlotTimeInput input, CancellationToken ct) =>
+        Handle(async () => await store.MoveSlot(Owner, Role, id, input, ct) ? NoContent() : NotFound());
+
+    [HttpDelete("slots/{id:int}"), Authorize(Roles = AccountRoles.Admin + "," + AccountRoles.Trainer)]
+    public Task<IActionResult> DeleteSlot(int id, CancellationToken ct) =>
+        Handle(async () => await store.DeleteSlot(Owner, Role, id, ct) ? NoContent() : NotFound());
 
     [HttpPost("bookings"), Authorize(Roles = AccountRoles.Member)]
     public Task<IActionResult> Book(BookingInput input, CancellationToken ct) =>

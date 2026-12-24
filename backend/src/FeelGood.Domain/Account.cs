@@ -9,7 +9,7 @@ public enum TrainerSpecialty { Fitness = 1, Nutrition, Medical }
 public sealed class Account
 {
     public required string Id { get; init; }
-    public required string Username { get; init; }
+    public required string Username { get; set; }
     public required string Email { get; set; }
     public required string FirstName { get; set; }
     public required string LastName { get; set; }

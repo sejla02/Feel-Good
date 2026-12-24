@@ -28,6 +28,10 @@ public sealed class FeelGoodDb(DbContextOptions<FeelGoodDb> options) : DbContext
     public DbSet<Membership> Memberships => Set<Membership>();
     public DbSet<RefundRequest> RefundRequests => Set<RefundRequest>();
     public DbSet<StripeEvent> StripeEvents => Set<StripeEvent>();
+    public DbSet<PlatformSettings> PlatformSettings => Set<PlatformSettings>();
+
+    /// <summary>The ratings that count towards averages.</summary>
+    public IQueryable<ContentRating> VisibleRatings => ContentRatings.Where(x => x.HiddenAt == null);
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -213,6 +217,22 @@ public sealed class FeelGoodDb(DbContextOptions<FeelGoodDb> options) : DbContext
             refund.HasIndex(x => x.PaymentId).IsUnique().HasFilter("\"Status\" IN (1,2)");
             refund.ToTable(t => t.HasCheckConstraint("CK_RefundRequest_Status", "\"Status\" BETWEEN 1 AND 3"));
         });
+        model.Entity<PlatformSettings>(settings =>
+        {
+            settings.Property(x => x.Id).ValueGeneratedNever();
+            foreach (var weight in settings.Metadata.GetProperties().Where(x => x.ClrType == typeof(decimal)))
+            {
+                weight.SetPrecision(3);
+                weight.SetScale(1);
+            }
+            settings.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_PlatformSettings_Single", "\"Id\" = 1");
+                t.HasCheckConstraint("CK_PlatformSettings_Count", "\"RecommendationsPerKind\" BETWEEN 1 AND 10");
+                t.HasCheckConstraint("CK_PlatformSettings_Weights", string.Join(" AND ", new[] { "Interest", "Goal", "Activity", "Rating",
+                    "Bmi", "Level", "Popularity" }.Select(name => $"\"{name}Weight\" BETWEEN 0 AND 5")));
+            });
+        });
         model.Entity<StripeEvent>(received =>
         {
             received.Property(x => x.Id).HasMaxLength(255);
@@ -240,7 +260,7 @@ public sealed class WorkoutStore(FeelGoodDb db) : IWorkouts
         x => new(x.Id, x.Name, x.Description, x.DurationMinutes, x.Type, x.Difficulty, x.Goal, x.Calories,
             x.Premium, x.Published, x.CreatedAt,
             db.Enrollments.Count(e => e.WorkoutId == x.Id && e.Status == EnrollmentStatus.Active),
-            db.ContentRatings.Where(r => r.WorkoutId == x.Id).Average(r => (double?)r.Score));
+            db.VisibleRatings.Where(r => r.WorkoutId == x.Id).Average(r => (double?)r.Score));
 
     private IQueryable<Workout> Visible(bool includeDrafts) =>
         db.Workouts.AsNoTracking().Where(x => x.DeletedAt == null && (includeDrafts || x.Published));

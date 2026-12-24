@@ -118,6 +118,7 @@ class _RecommendationsPageState extends State<_RecommendationsPage> {
   static const route = '/api/me/recommendations';
   final interests = TextEditingController();
   List<Json> results = [];
+  bool enabled = true;
   bool busy = false;
   String? error;
 
@@ -152,6 +153,7 @@ class _RecommendationsPageState extends State<_RecommendationsPage> {
     final response = await widget.api.send('GET', route);
     if (!mounted) return;
     if (fill) interests.text = response['interests'] as String? ?? '';
+    enabled = response['enabled'] != false;
     results = (response['items'] as List).cast<Json>();
   }
 
@@ -197,7 +199,13 @@ class _RecommendationsPageState extends State<_RecommendationsPage> {
               ),
             ),
             if (!busy && results.isEmpty)
-              const ListTile(title: Text('Nema objavljenih preporuka.')),
+              ListTile(
+                title: Text(
+                  enabled
+                      ? 'Nema objavljenih preporuka.'
+                      : 'Preporuke su trenutno isključene.',
+                ),
+              ),
             for (final item in results)
               Card(
                 child: ListTile(

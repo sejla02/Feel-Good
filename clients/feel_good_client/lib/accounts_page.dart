@@ -403,6 +403,41 @@ class _AdminAccountsState extends State<_AdminAccounts> {
     page = number;
   }
 
+  Future<void> edit([Json? account]) => run(() async {
+    final data = await showDialog<Json>(
+      context: context,
+      builder: (_) => _AccountForm(account: account),
+    );
+    if (data == null) return;
+    await widget.api.send(
+      account == null ? 'POST' : 'PUT',
+      '/api/admin/accounts${account == null ? '' : '/${account['id']}'}',
+      data,
+    );
+    await load(account == null ? 1 : page);
+  });
+
+  Future<void> remove(Json account) => run(() async {
+    final confirmed = await _confirm(
+      context,
+      'Trajno obrisati račun?',
+      '${account['firstName']} ${account['lastName']}: lični podaci, napredak, dnevnik treninga i obavijesti se trajno brišu, a buduće konsultacije otkazuju. '
+          'Aktivna Premium članarina prestaje bez povrata novca. Uplate, poruke i ocjene ostaju bez imena korisnika. Ovo se ne može vratiti.',
+      'Obriši',
+    );
+    if (!confirmed) return;
+    await widget.api.send('DELETE', '/api/admin/accounts/${account['id']}');
+    await load(accounts.length == 1 && page > 1 ? page - 1 : page);
+  });
+
+  Future<void> history(Json account) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => _AccountHistoryPage(api: widget.api, account: account),
+      ),
+    );
+  }
+
   Future<void> toggle(Json account) async {
     final active = account['active'] == true;
     if (active) {
@@ -445,7 +480,19 @@ class _AdminAccountsState extends State<_AdminAccounts> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Upravljanje korisnicima')),
+    appBar: AppBar(
+      title: const Text('Upravljanje korisnicima'),
+      actions: [
+        Padding(
+          padding: const EdgeInsets.only(right: 24),
+          child: FilledButton.icon(
+            onPressed: busy ? null : edit,
+            icon: const Icon(Icons.add),
+            label: const Text('Novi korisnik'),
+          ),
+        ),
+      ],
+    ),
     backgroundColor: const Color(0xfff5f6f8),
     body: Padding(
       padding: const EdgeInsets.all(24),
@@ -482,11 +529,20 @@ class _AdminAccountsState extends State<_AdminAccounts> {
                         "${account['firstName']} ${account['lastName']}",
                       ),
                       subtitle: Text(
-                        "${account['email']} · ${_roles[account['role']]} · ${account['active'] == true ? 'Aktivan' : 'Neaktivan'}",
+                        "${account['email']} · ${_roles[account['role']]}${account['specialty'] == null ? '' : ' (${_option(_specialties, account['specialty'])})'} · ${account['active'] == true ? 'Aktivan' : 'Neaktivan'}",
                       ),
-                      trailing: account['role'] == 'Admin'
-                          ? null
-                          : TextButton(
+                      trailing: Wrap(
+                        children: [
+                          TextButton(
+                            onPressed: busy ? null : () => history(account),
+                            child: const Text('Historija'),
+                          ),
+                          if (account['role'] != 'Admin') ...[
+                            TextButton(
+                              onPressed: busy ? null : () => edit(account),
+                              child: const Text('Uredi'),
+                            ),
+                            TextButton(
                               onPressed: busy ? null : () => toggle(account),
                               child: Text(
                                 account['active'] == true
@@ -494,6 +550,13 @@ class _AdminAccountsState extends State<_AdminAccounts> {
                                     : 'Aktiviraj',
                               ),
                             ),
+                            TextButton(
+                              onPressed: busy ? null : () => remove(account),
+                              child: const Text('Obriši'),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
                   ),
               ],

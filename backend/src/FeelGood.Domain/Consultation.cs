@@ -7,8 +7,9 @@ public sealed class ConsultationSlot
     public int Id { get; set; }
     public required string TrainerId { get; init; }
     public Account Trainer { get; init; } = null!;
-    public DateTime StartsAt { get; init; }
-    public DateTime EndsAt { get; init; }
+    public DateTime StartsAt { get; set; }
+    public DateTime EndsAt { get; set; }
+    public DateTime? DeletedAt { get; set; }
 }
 
 public sealed class ConsultationBooking
