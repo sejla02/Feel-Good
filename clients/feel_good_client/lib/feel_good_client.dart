@@ -1,0 +1,636 @@
+import "dart:async";
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
+
+part 'admin_panel.dart';
+part 'progress_page.dart';
+part 'accounts_page.dart';
+part 'consultations_page.dart';
+part 'notices_page.dart';
+part 'reports_page.dart';
+part 'messages_page.dart';
+part 'recommendations_page.dart';
+
+typedef Json = Map<String, dynamic>;
+
+class ApiException implements Exception {
+  const ApiException(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+class Api {
+  final _http = http.Client();
+  String? token;
+
+  Future<Json> send(String method, String path, [Json? data]) async {
+    const configuredBase = String.fromEnvironment('API_BASE_URL');
+    final base = configuredBase.isEmpty && kIsWeb
+        ? Uri.base.origin
+        : configuredBase;
+    if (base.isEmpty)
+      throw const FormatException('Set API_BASE_URL when launching the app.');
+    final request = http.Request(method, Uri.parse('$base$path'));
+    if (token != null) request.headers['Authorization'] = 'Bearer $token';
+    if (data != null) {
+      request.headers['Content-Type'] = 'application/json';
+      request.body = jsonEncode(data);
+    }
+    final response = await _request(
+      request,
+    ).timeout(const Duration(seconds: 15));
+    if (response.statusCode == 401 && token != null) {
+      token = null;
+      throw const ApiException('Sesija je istekla. Prijavite se ponovo.');
+    }
+    if (response.statusCode == 401)
+      throw const ApiException('Provjerite korisničko ime i lozinku.');
+    if (response.statusCode >= 400) {
+      if (response.headers['content-type']?.contains('json') == true &&
+          response.bodyBytes.isNotEmpty) {
+        final body = jsonDecode(utf8.decode(response.bodyBytes));
+        if (body case {'detail': final String detail})
+          throw ApiException(detail);
+      }
+      throw ApiException('Zahtjev nije uspio (HTTP ${response.statusCode}).');
+    }
+    return response.bodyBytes.isEmpty
+        ? {}
+        : jsonDecode(utf8.decode(response.bodyBytes)) as Json;
+  }
+
+  Future<http.Response> _request(http.Request request) async =>
+      http.Response.fromStream(await _http.send(request));
+
+  void close() => _http.close();
+}
+
+class FeelGoodApp extends StatelessWidget {
+  const FeelGoodApp({super.key, required this.admin});
+  final bool admin;
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'Feel Good',
+    home: _Catalog(admin: admin),
+  );
+}
+
+class _Catalog extends StatefulWidget {
+  const _Catalog({required this.admin});
+  final bool admin;
+  @override
+  State<_Catalog> createState() => _CatalogState();
+}
+
+class _CatalogState extends State<_Catalog> {
+  final api = Api();
+  final username = TextEditingController();
+  final password = TextEditingController();
+  final search = TextEditingController();
+  List<Json> items = [];
+  int page = 1;
+  int total = 0;
+  int? catalogTotal;
+  int? publishedTotal;
+  bool showDashboard = true;
+  String? role;
+  bool nutrition = false;
+  int? nutritionTotal;
+  String get catalogRoute =>
+      nutrition ? '/api/nutrition-plans' : '/api/workouts';
+
+  void selectCatalog(bool plans) {
+    attempt(() async {
+      nutrition = plans;
+      showDashboard = false;
+      items = [];
+      total = 0;
+      page = 1;
+      search.clear();
+      await load(1);
+    });
+  }
+
+  void refreshSession() => setState(() {});
+
+  void selectDashboard(bool selected) =>
+      setState(() => showDashboard = selected);
+  bool busy = false;
+  String? error;
+
+  Future<void> attempt(Future<void> Function() action) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await action();
+    } catch (problem) {
+      if (mounted)
+        error = problem is http.ClientException || problem is TimeoutException
+            ? 'Could not reach Feel Good. Check that the API is running.'
+            : problem.toString();
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> load(int number) async {
+    final term = Uri.encodeQueryComponent(search.text.trim());
+    final list = await api.send(
+      'GET',
+      '$catalogRoute?search=$term&page=$number',
+    );
+    items = (list['items'] as List).cast<Json>();
+    total = list['total'] as int;
+    page = number;
+    if (widget.admin) {
+      final counts = await api.send('GET', '/api/workouts/summary');
+      catalogTotal = counts['total'] as int;
+      publishedTotal = counts['published'] as int;
+      final plans = await api.send('GET', '/api/nutrition-plans/summary');
+      nutritionTotal = plans['total'] as int;
+    }
+  }
+
+  Future<void> signIn() async {
+    final result = await api.send('POST', '/api/auth/login', {
+      'username': username.text.trim(),
+      'password': password.text,
+    });
+    api.token = result['token'] as String;
+    password.clear();
+    role = result['role'] as String;
+    if (widget.admin && role != 'Admin' && role != 'Trainer') {
+      try {
+        await api.send('POST', '/api/auth/logout');
+      } finally {
+        api.token = null;
+      }
+      throw const ApiException(
+        'Za desktop aplikaciju potreban je račun administratora ili trenera.',
+      );
+    }
+    showDashboard = true;
+    nutrition = false;
+    search.clear();
+    if (!widget.admin || role == 'Admin') await load(1);
+  }
+
+  Future<void> showWorkout(int id) => _showCatalogDetails(
+    context,
+    api: api,
+    id: id,
+    nutrition: nutrition,
+    canRate: role == 'Member',
+  );
+
+  Future<void> edit([Json? item]) async {
+    final input = await showDialog<Json>(
+      context: context,
+      builder: (_) => _WorkoutEditor(item: item, nutrition: nutrition),
+    );
+    if (!mounted || input == null) return;
+    await attempt(() async {
+      await api.send(
+        item == null ? 'POST' : 'PUT',
+        item == null ? catalogRoute : '$catalogRoute/${item['id']}',
+        input,
+      );
+      await load(1);
+    });
+  }
+
+  Future<void> archive(Json item) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(nutrition ? 'Povući objavu plana?' : 'Unpublish workout?'),
+        content: const Text('Members will no longer see it in the catalog.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Unpublish'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted)
+      await attempt(() async {
+        await api.send('DELETE', '$catalogRoute/${item['id']}');
+        await load(page);
+      });
+  }
+
+  @override
+  void dispose() {
+    api.close();
+    username.dispose();
+    password.dispose();
+    search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.admin && api.token != null && role == 'Trainer') {
+      return _ConsultationsPage(
+        api: api,
+        admin: false,
+        trainer: true,
+        onLogout: () => attempt(() async {
+          await api.send('POST', '/api/auth/logout');
+          api.token = null;
+        }),
+      );
+    }
+    if (widget.admin && api.token != null) return _adminPanel(this, context);
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(widget.admin ? 'Feel Good Admin' : 'Feel Good'),
+        actions: [
+          if (api.token != null)
+            TextButton(
+              onPressed: busy
+                  ? null
+                  : () => attempt(() async {
+                      await api.send('POST', '/api/auth/logout');
+                      api.token = null;
+                      items = [];
+                    }),
+              child: const Text('Sign out'),
+            ),
+        ],
+      ),
+      body: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (busy) const LinearProgressIndicator(),
+            if (error != null)
+              Text(
+                error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            if (api.token == null) ...[
+              TextField(
+                controller: username,
+                decoration: const InputDecoration(labelText: 'Username'),
+              ),
+              TextField(
+                controller: password,
+                obscureText: true,
+                decoration: const InputDecoration(labelText: 'Password'),
+              ),
+              FilledButton(
+                onPressed: busy ? null : () => attempt(signIn),
+                child: const Text('Sign in'),
+              ),
+              if (!widget.admin)
+                TextButton(
+                  onPressed: busy
+                      ? null
+                      : () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                _AccountPage(api: api, registration: true),
+                          ),
+                        ),
+                  child: const Text('Kreiraj račun'),
+                ),
+            ] else ...[
+              Wrap(
+                spacing: 12,
+                children: [
+                  ChoiceChip(
+                    label: const Text('Treninzi'),
+                    selected: !nutrition,
+                    onSelected: busy ? null : (_) => selectCatalog(false),
+                  ),
+                  ChoiceChip(
+                    label: const Text('Ishrana'),
+                    selected: nutrition,
+                    onSelected: busy ? null : (_) => selectCatalog(true),
+                  ),
+                  if (role == 'Member')
+                    ActionChip(
+                      avatar: const Icon(Icons.star_outline, size: 18),
+                      label: const Text('Preporuke'),
+                      onPressed: busy
+                          ? null
+                          : () async {
+                              await Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) =>
+                                      _RecommendationsPage(api: api),
+                                ),
+                              );
+                              if (mounted) refreshSession();
+                            },
+                    ),
+                  ActionChip(
+                    avatar: const Icon(Icons.person_outline, size: 18),
+                    label: const Text('Profil'),
+                    onPressed: busy
+                        ? null
+                        : () async {
+                            await Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => _AccountPage(api: api),
+                              ),
+                            );
+                            if (mounted) setState(() {});
+                          },
+                  ),
+                  ActionChip(
+                    avatar: const Icon(Icons.notifications_outlined, size: 18),
+                    label: const Text('Obavijesti'),
+                    onPressed: busy
+                        ? null
+                        : () async {
+                            await Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => _NoticesPage(api: api),
+                              ),
+                            );
+                            if (mounted) refreshSession();
+                          },
+                  ),
+                  ActionChip(
+                    avatar: const Icon(Icons.event_available, size: 18),
+                    label: const Text('Konsultacije'),
+                    onPressed: busy
+                        ? null
+                        : () async {
+                            await Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) =>
+                                    _ConsultationsPage(api: api, admin: false),
+                              ),
+                            );
+                            if (mounted) refreshSession();
+                          },
+                  ),
+                  ActionChip(
+                    avatar: const Icon(Icons.insights, size: 18),
+                    label: const Text('Napredak'),
+                    onPressed: busy
+                        ? null
+                        : () async {
+                            await Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => _ProgressPage(api: api),
+                              ),
+                            );
+                            if (mounted) setState(() {});
+                          },
+                  ),
+                ],
+              ),
+              TextField(
+                controller: search,
+                maxLength: 120,
+                decoration: InputDecoration(
+                  labelText: nutrition
+                      ? 'Pretraži planove ishrane'
+                      : 'Search workouts',
+                ),
+                onSubmitted: (_) => attempt(() => load(1)),
+              ),
+              FilledButton(
+                onPressed: busy ? null : () => attempt(() => load(1)),
+                child: const Text('Search'),
+              ),
+              if (widget.admin)
+                OutlinedButton(
+                  onPressed: busy ? null : () => edit(),
+                  child: const Text('New workout'),
+                ),
+              Expanded(
+                child: ListView(
+                  children: [
+                    if (items.isEmpty && !busy)
+                      ListTile(
+                        title: Text(
+                          nutrition
+                              ? 'Nema planova ishrane.'
+                              : 'No workouts found',
+                        ),
+                      ),
+                    for (final item in items)
+                      ListTile(
+                        title: Text(item['name'] as String),
+                        subtitle: Text(
+                          nutrition
+                              ? "${item['durationDays']} dana · ${item['dailyCalories']} kcal dnevno"
+                              : "${item['durationMinutes']} min${item['published'] == false ? ' · Draft' : ''}",
+                        ),
+                        onTap: busy
+                            ? null
+                            : () =>
+                                  attempt(() => showWorkout(item['id'] as int)),
+                        trailing: widget.admin
+                            ? Wrap(
+                                children: [
+                                  IconButton(
+                                    tooltip: 'Edit',
+                                    onPressed: busy ? null : () => edit(item),
+                                    icon: const Icon(Icons.edit),
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Unpublish',
+                                    onPressed:
+                                        busy || item['published'] == false
+                                        ? null
+                                        : () => archive(item),
+                                    icon: const Icon(Icons.archive),
+                                  ),
+                                ],
+                              )
+                            : null,
+                      ),
+                  ],
+                ),
+              ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  TextButton(
+                    onPressed: busy || page == 1
+                        ? null
+                        : () => attempt(() => load(page - 1)),
+                    child: const Text('Previous'),
+                  ),
+                  Text(
+                    nutrition
+                        ? 'Stranica $page · $total planova'
+                        : 'Page $page · $total workouts',
+                  ),
+                  TextButton(
+                    onPressed: busy || page * 20 >= total
+                        ? null
+                        : () => attempt(() => load(page + 1)),
+                    child: const Text('Next'),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _WorkoutEditor extends StatefulWidget {
+  const _WorkoutEditor({this.item, required this.nutrition});
+  final bool nutrition;
+  final Json? item;
+  @override
+  State<_WorkoutEditor> createState() => _WorkoutEditorState();
+}
+
+class _WorkoutEditorState extends State<_WorkoutEditor> {
+  final form = GlobalKey<FormState>();
+  late final name = TextEditingController(
+    text: widget.item?['name'] as String?,
+  );
+  late final description = TextEditingController(
+    text: widget.item?['description'] as String?,
+  );
+  late final duration = TextEditingController(
+    text: widget.item?[widget.nutrition ? 'durationDays' : 'durationMinutes']
+        ?.toString(),
+  );
+  late final calories = TextEditingController(
+    text: widget.item?['dailyCalories']?.toString(),
+  );
+  late final meals = TextEditingController(
+    text: widget.item?['mealSchedule'] as String?,
+  );
+  late bool published = widget.item?['published'] as bool? ?? false;
+
+  @override
+  void dispose() {
+    name.dispose();
+    description.dispose();
+    duration.dispose();
+    calories.dispose();
+    meals.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(
+      widget.nutrition
+          ? (widget.item == null ? 'Novi plan ishrane' : 'Uredi plan ishrane')
+          : (widget.item == null ? 'New workout' : 'Edit workout'),
+    ),
+    content: SingleChildScrollView(
+      child: Form(
+        key: form,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextFormField(
+              controller: name,
+              maxLength: 120,
+              decoration: const InputDecoration(labelText: 'Name'),
+              validator: (text) =>
+                  text!.trim().isEmpty ? 'Enter a name.' : null,
+            ),
+            TextFormField(
+              controller: description,
+              maxLength: 4000,
+              maxLines: 4,
+              decoration: const InputDecoration(labelText: 'Description'),
+              validator: (text) =>
+                  text!.trim().isEmpty ? 'Enter a description.' : null,
+            ),
+            TextFormField(
+              controller: duration,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(
+                labelText: widget.nutrition
+                    ? 'Trajanje u danima'
+                    : 'Duration in minutes',
+              ),
+              validator: (text) {
+                final minutes = int.tryParse(text ?? '');
+                final limit = widget.nutrition ? 365 : 1440;
+                return minutes == null || minutes < 1 || minutes > limit
+                    ? 'Unesite broj od 1 do $limit.'
+                    : null;
+              },
+            ),
+            if (widget.nutrition) ...[
+              TextFormField(
+                controller: calories,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Dnevni unos kalorija',
+                ),
+                validator: (text) {
+                  final value = int.tryParse(text ?? '');
+                  return value == null || value < 1 || value > 10000
+                      ? 'Unesite 1 do 10000 kcal.'
+                      : null;
+                },
+              ),
+              TextFormField(
+                controller: meals,
+                maxLength: 4000,
+                maxLines: 3,
+                decoration: const InputDecoration(labelText: 'Raspored obroka'),
+                validator: (text) =>
+                    text!.trim().isEmpty ? 'Unesite raspored obroka.' : null,
+              ),
+            ],
+            SwitchListTile(
+              title: const Text('Published'),
+              value: published,
+              onChanged: (value) => setState(() => published = value),
+            ),
+          ],
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        onPressed: () {
+          if (!form.currentState!.validate()) return;
+          Navigator.pop(context, {
+            'name': name.text.trim(),
+            'description': description.text.trim(),
+            (widget.nutrition ? 'durationDays' : 'durationMinutes'): int.parse(
+              duration.text,
+            ),
+            if (widget.nutrition) 'dailyCalories': int.parse(calories.text),
+            if (widget.nutrition) 'mealSchedule': meals.text.trim(),
+            'published': published,
+          });
+        },
+        child: const Text('Save'),
+      ),
+    ],
+  );
+}

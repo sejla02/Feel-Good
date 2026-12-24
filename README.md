@@ -1,0 +1,94 @@
+# Feel Good
+
+RSII fitness and wellness application. This initial slice covers demo sign-in
+and administration and browsing of workouts and nutrition plans. The remaining proposal features are
+tracked below.
+
+## Double-click on macOS
+
+Open `Run Feel Good.command` in Finder. It creates an owner-only `.env` if
+needed, starts Docker Compose, waits for the API, then launches the Flutter
+desktop app. First startup can take a few minutes. If macOS cannot start
+Docker Desktop, open Docker Desktop manually and retry.
+
+| App | Demo username | Fresh setup password |
+| --- | --- | --- |
+| Desktop | admin | `FeelGood-Admin-210211!` |
+| Desktop trainer | trainer | `FeelGood-Trainer-210211!` |
+| Android | member | `FeelGood-Member-210211!` |
+
+An existing `.env` keeps its configured passwords. These are local demo
+accounts. To start only the backend, run `./"Run Feel Good.command" api`.
+To launch mobile, start an Android emulator and run
+`./"Run Feel Good.command" android` from the project folder. Stop the local
+backend with `docker compose down` from the project folder.
+
+## Run the first slice
+
+Copy .env.example to .env and fill the four values with local demo secrets.
+Use `openssl rand -hex 32` for JWT_KEY and a separate alphanumeric database
+password for POSTGRES_PASSWORD. Start Docker, then run from this folder:
+
+~~~sh
+docker compose up --build
+curl --fail http://127.0.0.1:5080/health
+~~~
+
+The API applies migrations and seeds three workouts and two nutrition plans.
+Use the username `admin` with DEMO_ADMIN_PASSWORD in the desktop app, or
+`member` with DEMO_MEMBER_PASSWORD on Android. The demo accounts are seeded in PostgreSQL, and their passwords are
+configured through the environment. Sessions expire when the API restarts.
+
+~~~sh
+cd desktop/feel_good_desktop
+flutter run -d macos --dart-define=API_BASE_URL=http://127.0.0.1:5080
+~~~
+
+On Windows use `-d windows`. From the mobile app folder, target an Android
+emulator and use `--dart-define=API_BASE_URL=http://10.0.2.2:5080`. HTTP is
+permitted on Android debug/profile builds for local testing. Serve the
+release API over HTTPS or configure a narrowly scoped evaluation policy.
+
+On desktop, create and publish a workout. Search for it and open its details
+on mobile. Unpublish it on desktop and reload the mobile catalog. The
+workout should disappear for members and remain visible to admins.
+
+On desktop, open **Planovi ishrane** to create, edit and publish a plan
+with its duration, daily calories and meal schedule. On mobile, select
+**Ishrana** to search public plans and view their details. Drafts are
+visible to administrators.
+
+On mobile, open **Napredak** to record calories, water, weight with height,
+or body measurements. The page shows today's totals, the latest weight and
+BMI, and paginated history. Register an account on mobile for separate progress records. The shared
+member demo login always opens the same account. The desktop **Korisnici**
+page supports search by name, username and email and lets administrators
+activate or deactivate member accounts.
+
+In **Konsultacije**, the administrator adds a slot for the seeded demo
+trainer. Members can book available slots, review their own bookings and
+cancel before the slot starts. Administrators can confirm, reject with a
+reason, cancel or mark completed after the slot ends. Each status change is
+recorded. In **Obavijesti**, members receive consultation updates and can mark
+them read. The view refreshes automatically while open.
+
+A trainer can sign in through the desktop app to add their own slots,
+manage bookings and message their assigned members. Members open **Poruke**
+in **Moje rezervacije**. Only the participants can read or send messages.
+**Izvještaji** exports printable reports for accounts, both catalogs and
+consultations. **Napredak** charts up to 14 recorded weights.
+
+Members can save interests under **Preporuke** and rate published content
+in its details. Recommendations compare words in content with saved interests
+and highly rated content. The explanation identifies the leading signal.
+When there is no match, average rating and rating count influence the order.
+
+## Remaining work
+
+- Profile photos, password change and email password reset.
+- RabbitMQ, separate email worker and delivery tests. The worker project in
+  the solution is currently a scaffold and is not part of Compose.
+- Structured meals, nutritional breakdown, workout completion history and notifications for other events.
+- Stripe test payments, refunds and premium entitlements.
+- Extend recommendation signals with activity history and approved profile attributes; add moderation and further dashboard metrics. The transaction report depends on payment data.
+- Android and Windows release verification, repository and submission.

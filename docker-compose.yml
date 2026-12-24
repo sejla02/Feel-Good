@@ -1,0 +1,31 @@
+services:
+  database:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: "210211"
+      POSTGRES_USER: feelgood
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "feelgood", "-d", "210211"]
+      interval: 4s
+      timeout: 3s
+      retries: 15
+  api:
+    build:
+      context: backend
+      dockerfile: src/FeelGood.API/Dockerfile
+    ports:
+      - "127.0.0.1:5080:8080"
+    environment:
+      DATABASE_CONNECTION: "Host=database;Database=210211;Username=feelgood;Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}"
+      JWT_KEY: ${JWT_KEY:?Set JWT_KEY}
+      DEMO_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:?Set DEMO_ADMIN_PASSWORD}
+      DEMO_MEMBER_PASSWORD: ${DEMO_MEMBER_PASSWORD:?Set DEMO_MEMBER_PASSWORD}
+      DEMO_TRAINER_PASSWORD: ${DEMO_TRAINER_PASSWORD:-}
+    depends_on:
+      database:
+        condition: service_healthy
+volumes:
+  database:

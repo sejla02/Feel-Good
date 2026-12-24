@@ -1,0 +1,94 @@
+using System.ComponentModel.DataAnnotations;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using FeelGood.Application;
+using FeelGood.Domain;
+using FeelGood.Infrastructure;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+
+namespace FeelGood.API.Controllers;
+
+[ApiController, Authorize]
+public sealed class AccountsController(AccountStore accounts, IPasswordHasher<Account> passwordHasher,
+    AccountSessions sessions) : ControllerBase
+{
+    private string Owner => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+
+    [HttpPost("api/auth/login"), AllowAnonymous]
+    public async Task<ActionResult<SessionResult>> Login(LoginInput input, CancellationToken ct)
+    {
+        var account = await accounts.FindLogin(input.Username, ct);
+        if (account is null || !account.Active || string.IsNullOrEmpty(account.PasswordHash) || passwordHasher.VerifyHashedPassword(account, account.PasswordHash,
+                input.Password) == PasswordVerificationResult.Failed)
+            return Unauthorized();
+        return Ok(sessions.Issue(account));
+    }
+
+    [HttpPost("api/auth/register"), AllowAnonymous]
+    public async Task<ActionResult<AccountDto>> Register(RegisterInput input, CancellationToken ct)
+    {
+        if (!ValidBirthDate(input.BirthDate))
+            return BadRequest(new ProblemDetails { Detail = "Unesite ispravan datum rođenja." });
+        var account = new Account
+        {
+            Id = Guid.NewGuid().ToString("N"), Username = input.Username.ToLowerInvariant(),
+            Email = input.Email.Trim().ToLowerInvariant(), FirstName = input.FirstName.Trim(),
+            LastName = input.LastName.Trim(), BirthDate = input.BirthDate,
+            Role = AccountRoles.Member, PasswordHash = ""
+        };
+        account.PasswordHash = passwordHasher.HashPassword(account, input.Password);
+        if (!await accounts.Add(account, ct))
+            return Conflict(new ProblemDetails { Detail = "Korisničko ime ili email već postoji." });
+        return StatusCode(StatusCodes.Status201Created, AccountDto.From(account));
+    }
+
+    [HttpPost("api/auth/logout")]
+    public IActionResult Logout()
+    {
+        sessions.End(User.FindFirstValue(JwtRegisteredClaimNames.Jti)!);
+        return NoContent();
+    }
+
+    [HttpGet("api/me/profile")]
+    public async Task<ActionResult<AccountDto>> Profile(CancellationToken ct)
+    {
+        var account = await accounts.Find(Owner, ct);
+        return account is null ? NotFound() : Ok(AccountDto.From(account));
+    }
+
+    [HttpPut("api/me/profile")]
+    public async Task<IActionResult> UpdateProfile(ProfileInput input, CancellationToken ct)
+    {
+        if (input.BirthDate is { } birthDate && !ValidBirthDate(birthDate))
+            return BadRequest(new ProblemDetails { Detail = "Unesite ispravan datum rođenja." });
+        var account = await accounts.Find(Owner, ct);
+        if (account is null) return NotFound();
+        account.FirstName = input.FirstName.Trim();
+        account.LastName = input.LastName.Trim();
+        account.BirthDate = input.BirthDate;
+        await accounts.Save(ct);
+        return NoContent();
+    }
+
+    [HttpGet("api/admin/accounts"), Authorize(Roles = AccountRoles.Admin)]
+    public Task<Page<AccountDto>> Accounts([StringLength(120)] string? search,
+        [Range(1, 1000000)] int page = 1, [Range(1, 100)] int size = 20, CancellationToken ct = default) =>
+        accounts.List(search, page, size, ct);
+
+    [HttpPut("api/admin/accounts/{id}/active"), Authorize(Roles = AccountRoles.Admin)]
+    public async Task<IActionResult> SetActive(string id, ActivationInput input, CancellationToken ct)
+    {
+        var account = await accounts.Find(id, ct);
+        if (account is null) return NotFound();
+        if (account.Role == AccountRoles.Admin) return BadRequest(new ProblemDetails { Detail = "Administratorski račun je zaštićen." });
+        account.Active = input.Active;
+        await accounts.Save(ct);
+        if (!input.Active) sessions.EndAll(id);
+        return NoContent();
+    }
+
+    private static bool ValidBirthDate(DateOnly value) =>
+        value >= new DateOnly(1900, 1, 1) && value <= DateOnly.FromDateTime(DateTime.UtcNow);
+}

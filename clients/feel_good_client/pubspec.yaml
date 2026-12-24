@@ -1,0 +1,15 @@
+name: feel_good_client
+publish_to: none
+environment:
+  sdk: ^3.10.0
+dependencies:
+  pdf: ^3.13.1
+  printing: ^5.15.1
+  http: ^1.5.0
+  flutter:
+    sdk: flutter
+
+flutter:
+  assets:
+    - assets/Lato-Regular.ttf
+    - assets/Lato-OFL.txt
