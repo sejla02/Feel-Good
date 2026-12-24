@@ -51,6 +51,9 @@ public sealed class AccountSessions(SymmetricSecurityKey key, FeelGoodDb db)
 
     public Task EndAll(string owner, CancellationToken ct) => End(db.AccountSessions.Where(s => s.AccountId == owner), ct);
 
+    public Task EndOthers(string owner, string current, CancellationToken ct) =>
+        End(db.AccountSessions.Where(s => s.AccountId == owner && s.Id != current), ct);
+
     private static Task End(IQueryable<AccountSession> sessions, CancellationToken ct)
     {
         var now = DateTime.UtcNow;

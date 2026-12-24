@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\FeelGood.API\FeelGood.API.csproj" />
+    <ProjectReference Include="..\..\src\FeelGood.Worker\FeelGood.Worker.csproj" />
   </ItemGroup>
 
 </Project>

@@ -28,6 +28,8 @@ public sealed class FeelGoodDb(DbContextOptions<FeelGoodDb> options) : DbContext
     public DbSet<Membership> Memberships => Set<Membership>();
     public DbSet<RefundRequest> RefundRequests => Set<RefundRequest>();
     public DbSet<StripeEvent> StripeEvents => Set<StripeEvent>();
+    public DbSet<PasswordReset> PasswordResets => Set<PasswordReset>();
+    public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     public DbSet<PlatformSettings> PlatformSettings => Set<PlatformSettings>();
 
     /// <summary>The ratings that count towards averages.</summary>
@@ -62,6 +64,7 @@ public sealed class FeelGoodDb(DbContextOptions<FeelGoodDb> options) : DbContext
             notice.Property(x => x.Body).HasMaxLength(720);
             notice.HasOne<Account>().WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Restrict);
             notice.HasIndex(x => new { x.OwnerId, x.At });
+            notice.ToTable(t => t.HasCheckConstraint("CK_MemberNotice_Kind", "\"Kind\" BETWEEN 1 AND 3"));
         });
         model.Entity<ConsultationSlot>(slot =>
         {
@@ -217,6 +220,19 @@ public sealed class FeelGoodDb(DbContextOptions<FeelGoodDb> options) : DbContext
             refund.HasIndex(x => x.PaymentId).IsUnique().HasFilter("\"Status\" IN (1,2)");
             refund.ToTable(t => t.HasCheckConstraint("CK_RefundRequest_Status", "\"Status\" BETWEEN 1 AND 3"));
         });
+        model.Entity<PasswordReset>(reset =>
+        {
+            reset.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Restrict);
+            reset.Property(x => x.CodeHash).HasMaxLength(255);
+        });
+        model.Entity<OutboxMessage>(message =>
+        {
+            message.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Restrict);
+            message.HasOne(x => x.PasswordReset).WithMany().HasForeignKey(x => x.PasswordResetId).OnDelete(DeleteBehavior.Restrict);
+            message.HasIndex(x => x.Id).HasDatabaseName("IX_OutboxMessages_Waiting").HasFilter("\"PublishedAt\" IS NULL");
+            message.ToTable(t => t.HasCheckConstraint("CK_OutboxMessage_Kind",
+                "\"Kind\" BETWEEN 1 AND 2 AND (\"Kind\" = 1) = (\"PasswordResetId\" IS NOT NULL)"));
+        });
         model.Entity<PlatformSettings>(settings =>
         {
             settings.Property(x => x.Id).ValueGeneratedNever();
@@ -294,7 +310,7 @@ public sealed class WorkoutStore(FeelGoodDb db) : IWorkouts
         var workout = new Workout { Name = "", Description = "", CreatedAt = DateTime.UtcNow };
         Apply(workout, input);
         db.Workouts.Add(workout);
-        await db.SaveChangesAsync(ct);
+        await Save(workout, ct);
         return (await Get(workout.Id, true, ct))!;
     }
 
@@ -303,7 +319,7 @@ public sealed class WorkoutStore(FeelGoodDb db) : IWorkouts
         var workout = await Find(id, ct);
         if (workout is null) return false;
         Apply(workout, input);
-        await db.SaveChangesAsync(ct);
+        await Save(workout, ct);
         return true;
     }
 
@@ -312,7 +328,7 @@ public sealed class WorkoutStore(FeelGoodDb db) : IWorkouts
         var workout = await Find(id, ct);
         if (workout is null) return false;
         workout.Published = published;
-        await db.SaveChangesAsync(ct);
+        await Save(workout, ct);
         return true;
     }
 
@@ -324,6 +340,13 @@ public sealed class WorkoutStore(FeelGoodDb db) : IWorkouts
         workout.DeletedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
         return true;
+    }
+
+    private Task Save(Workout workout, CancellationToken ct)
+    {
+        var announce = workout.Published && workout.AnnouncedAt is null;
+        if (announce) workout.AnnouncedAt = DateTime.UtcNow;
+        return db.SaveAndAnnounce(announce, "Novi trening", workout.Name + (workout.Premium ? " (Premium)" : "") + " je dostupan u katalogu.", ct);
     }
 
     private static void Apply(Workout workout, WorkoutInput input)

@@ -170,6 +170,14 @@ Widget _adminPanel(_CatalogState state, BuildContext context) {
                         ],
                       ),
                     ),
+                    nav('Lozinka', Icons.lock_outline, false, () async {
+                      await Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => _ChangePasswordPage(api: state.api),
+                        ),
+                      );
+                      if (state.mounted) state.refreshSession();
+                    }),
                     nav(
                       'Odjava',
                       Icons.logout,

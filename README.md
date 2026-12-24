@@ -88,8 +88,10 @@ trainer. Members can book available slots, review their own bookings and
 cancel before the slot starts. Slots without bookings can be moved, and
 slots without an active booking can be deleted. Administrators can confirm, reject with a
 reason, cancel or mark completed after the slot ends. Each status change is
-recorded. In **Obavijesti**, members receive consultation updates and can mark
-them read. The view refreshes automatically while open.
+recorded. **Obavijesti** holds notices about consultations, payments and newly
+published workouts and plans; trainers hear about booking requests. The button
+shows how many are unread. Notices appear while the app is open; they are not
+sent as push notifications to a closed app.
 
 A trainer can sign in through the desktop app to add their own slots,
 manage bookings and message their assigned members. Members open **Poruke**
@@ -119,18 +121,30 @@ is optional locally. To receive webhooks as well, run
 `stripe listen --forward-to localhost:5080/api/stripe/webhook` and copy the
 printed `whsec_...` value to `STRIPE_WEBHOOK_SECRET`.
 
+## Email and RabbitMQ
+
+**Zaboravljena lozinka?** on the sign-in page emails a code that is valid for
+30 minutes and works once. A changed password is confirmed by email too.
+
+The API saves each email request in the database and hands it over to
+RabbitMQ. The separate worker (`FeelGood.Worker`) takes it from there and
+sends it. A failed email is tried five times, 30 seconds apart, and then kept
+for a week in the `feelgood.email.failed` queue.
+
+Without further settings, all emails arrive in a local test mailbox at
+`http://localhost:8025` and nothing leaves the computer. For real delivery,
+set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` and `SMTP_FROM`
+in `.env` and restart. The connection is always encrypted when a username is
+set.
+
 ## Run the tests
 
-The tests run the real API against a temporary PostgreSQL database in Docker
+The tests run the real API against a temporary PostgreSQL database and RabbitMQ in Docker
 and never touch your own data:
 
     docker compose --profile test run --rm --build tests
-    docker compose --profile test rm -sf test-database
+    docker compose --profile test rm -sf test-database test-rabbitmq
 
 ## Remaining work
 
-- Password change and email password reset.
-- RabbitMQ, separate email worker and delivery tests. The worker project in
-  the solution is currently a scaffold and is not part of Compose.
-- Notifications for other events.
 - Android and Windows release verification, repository and submission.

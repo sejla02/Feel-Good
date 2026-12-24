@@ -4,7 +4,7 @@ using FeelGood.Domain;
 namespace FeelGood.Application;
 
 public sealed record PlatformSettingsDto(
-    bool PremiumSales, bool ConsultationNotices, bool PaymentNotices, bool RecommendationsEnabled,
+    bool PremiumSales, bool ConsultationNotices, bool PaymentNotices, bool ContentNotices, bool RecommendationsEnabled,
     [Range(1, 10)] int RecommendationsPerKind,
     [Range(0.0, 5.0)] decimal InterestWeight,
     [Range(0.0, 5.0)] decimal GoalWeight,

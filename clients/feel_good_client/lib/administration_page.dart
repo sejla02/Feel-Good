@@ -685,7 +685,12 @@ class _AdminSettingsState extends State<_AdminSettings> with _Running {
                       toggle(
                         'consultationNotices',
                         'Obavijesti o konsultacijama',
-                        'Članovi dobijaju obavijest o svakoj promjeni rezervacije.',
+                        'Član i trener dobijaju obavijest o promjenama rezervacije.',
+                      ),
+                      toggle(
+                        'contentNotices',
+                        'Obavijesti o novom sadržaju',
+                        'Članovi dobijaju obavijest kada se trening ili plan ishrane prvi put objavi.',
                       ),
                       toggle(
                         'paymentNotices',

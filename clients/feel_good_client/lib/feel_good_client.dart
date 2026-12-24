@@ -22,6 +22,7 @@ part 'content_details.dart';
 part 'membership_page.dart';
 part 'consultations_page.dart';
 part 'notices_page.dart';
+part 'passwords_page.dart';
 part 'reports_page.dart';
 part 'messages_page.dart';
 part 'recommendations_page.dart';
@@ -414,6 +415,19 @@ class _CatalogState extends State<_Catalog> {
                 onPressed: busy ? null : () => attempt(signIn),
                 child: const Text('Prijavi se'),
               ),
+              TextButton(
+                onPressed: busy
+                    ? null
+                    : () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => _ForgotPasswordPage(
+                            api: api,
+                            login: username.text.trim(),
+                          ),
+                        ),
+                      ),
+                child: const Text('Zaboravljena lozinka?'),
+              ),
               if (!widget.admin)
                 TextButton(
                   onPressed: busy
@@ -470,19 +484,10 @@ class _CatalogState extends State<_Catalog> {
                             if (mounted) setState(() {});
                           },
                   ),
-                  ActionChip(
-                    avatar: const Icon(Icons.notifications_outlined, size: 18),
-                    label: const Text('Obavijesti'),
-                    onPressed: busy
-                        ? null
-                        : () async {
-                            await Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => _NoticesPage(api: api),
-                              ),
-                            );
-                            if (mounted) refreshSession();
-                          },
+                  _NoticesChip(
+                    api: api,
+                    enabled: !busy,
+                    onClosed: refreshSession,
                   ),
                   ActionChip(
                     avatar: const Icon(Icons.event_available, size: 18),

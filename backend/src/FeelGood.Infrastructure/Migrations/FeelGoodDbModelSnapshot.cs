@@ -385,6 +385,9 @@ namespace FeelGood.Infrastructure.Migrations
                         .HasMaxLength(720)
                         .HasColumnType("character varying(720)");
 
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
                     b.Property<string>("OwnerId")
                         .IsRequired()
                         .HasColumnType("character varying(128)");
@@ -401,7 +404,10 @@ namespace FeelGood.Infrastructure.Migrations
 
                     b.HasIndex("OwnerId", "At");
 
-                    b.ToTable("MemberNotices");
+                    b.ToTable("MemberNotices", t =>
+                        {
+                            t.HasCheckConstraint("CK_MemberNotice_Kind", "\"Kind\" BETWEEN 1 AND 3");
+                        });
                 });
 
             modelBuilder.Entity("FeelGood.Domain.Membership", b =>
@@ -536,6 +542,9 @@ namespace FeelGood.Infrastructure.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<DateTime?>("AnnouncedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTime>("CreatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
@@ -589,6 +598,81 @@ namespace FeelGood.Infrastructure.Migrations
 
                             t.HasCheckConstraint("CK_NutritionPlan_Goal", "\"Goal\" BETWEEN 1 AND 4");
                         });
+                });
+
+            modelBuilder.Entity("FeelGood.Domain.OutboxMessage", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AccountId")
+                        .IsRequired()
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("PasswordResetId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("PublishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId");
+
+                    b.HasIndex("Id")
+                        .HasDatabaseName("IX_OutboxMessages_Waiting")
+                        .HasFilter("\"PublishedAt\" IS NULL");
+
+                    b.HasIndex("PasswordResetId");
+
+                    b.ToTable("OutboxMessages", t =>
+                        {
+                            t.HasCheckConstraint("CK_OutboxMessage_Kind", "\"Kind\" BETWEEN 1 AND 2 AND (\"Kind\" = 1) = (\"PasswordResetId\" IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("FeelGood.Domain.PasswordReset", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AccountId")
+                        .IsRequired()
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("CodeHash")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("UsedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId");
+
+                    b.ToTable("PasswordResets");
                 });
 
             modelBuilder.Entity("FeelGood.Domain.Payment", b =>
@@ -672,6 +756,9 @@ namespace FeelGood.Infrastructure.Migrations
                         .HasColumnType("numeric(3,1)");
 
                     b.Property<bool>("ConsultationNotices")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("ContentNotices")
                         .HasColumnType("boolean");
 
                     b.Property<decimal>("GoalWeight")
@@ -849,6 +936,9 @@ namespace FeelGood.Infrastructure.Migrations
                         .HasColumnType("integer");
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("AnnouncedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<int?>("Calories")
                         .HasColumnType("integer");
@@ -1110,6 +1200,31 @@ namespace FeelGood.Infrastructure.Migrations
                         .WithMany("Meals")
                         .HasForeignKey("NutritionPlanId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FeelGood.Domain.OutboxMessage", b =>
+                {
+                    b.HasOne("FeelGood.Domain.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("FeelGood.Domain.PasswordReset", "PasswordReset")
+                        .WithMany()
+                        .HasForeignKey("PasswordResetId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("PasswordReset");
+                });
+
+            modelBuilder.Entity("FeelGood.Domain.PasswordReset", b =>
+                {
+                    b.HasOne("FeelGood.Domain.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

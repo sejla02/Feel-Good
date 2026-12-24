@@ -345,6 +345,19 @@ class _AccountPageState extends State<_AccountPage> {
                   onPressed: busy ? null : save,
                   child: Text(widget.registration ? 'Registruj se' : 'Sačuvaj'),
                 ),
+                if (!widget.registration)
+                  TextButton.icon(
+                    icon: const Icon(Icons.lock_outline),
+                    label: const Text('Promijeni lozinku'),
+                    onPressed: busy
+                        ? null
+                        : () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  _ChangePasswordPage(api: widget.api),
+                            ),
+                          ),
+                  ),
               ],
             ],
           ),

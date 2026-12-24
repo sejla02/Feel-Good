@@ -46,7 +46,7 @@ public sealed class NutritionPlanStore(FeelGoodDb db) : INutritionPlans
         var plan = new NutritionPlan { Name = "", Description = "", MealSchedule = "", CreatedAt = DateTime.UtcNow };
         Apply(plan, input);
         db.NutritionPlans.Add(plan);
-        await db.SaveChangesAsync(ct);
+        await Save(plan, ct);
         return (await Get(plan.Id, true, ct))!;
     }
 
@@ -55,7 +55,7 @@ public sealed class NutritionPlanStore(FeelGoodDb db) : INutritionPlans
         var plan = await Find(id, ct);
         if (plan is null) return false;
         Apply(plan, input);
-        await db.SaveChangesAsync(ct);
+        await Save(plan, ct);
         return true;
     }
 
@@ -64,7 +64,7 @@ public sealed class NutritionPlanStore(FeelGoodDb db) : INutritionPlans
         var plan = await Find(id, ct);
         if (plan is null) return false;
         plan.Published = published;
-        await db.SaveChangesAsync(ct);
+        await Save(plan, ct);
         return true;
     }
 
@@ -76,6 +76,13 @@ public sealed class NutritionPlanStore(FeelGoodDb db) : INutritionPlans
         plan.DeletedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
         return true;
+    }
+
+    private Task Save(NutritionPlan plan, CancellationToken ct)
+    {
+        var announce = plan.Published && plan.AnnouncedAt is null;
+        if (announce) plan.AnnouncedAt = DateTime.UtcNow;
+        return db.SaveAndAnnounce(announce, "Novi plan ishrane", plan.Name + (plan.Premium ? " (Premium)" : "") + " je dostupan u katalogu.", ct);
     }
 
     private static void Apply(NutritionPlan plan, NutritionPlanInput input)

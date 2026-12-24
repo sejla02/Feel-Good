@@ -17,5 +17,7 @@ public sealed class Workout
     public bool Premium { get; set; }
     public bool Published { get; set; }
     public DateTime CreatedAt { get; init; }
+    /// <summary>When members were told about it, so publishing again does not repeat the notice.</summary>
+    public DateTime? AnnouncedAt { get; set; }
     public DateTime? DeletedAt { get; set; }
 }

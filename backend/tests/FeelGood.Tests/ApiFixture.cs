@@ -21,6 +21,9 @@ public sealed class ApiFixture : IAsyncLifetime
     /// <summary>Takes the place of Stripe in every test.</summary>
     public static FakeGateway Gateway { get; } = new();
 
+    /// <summary>Takes the place of RabbitMQ, except in EmailDeliveryTests.</summary>
+    public static FakeBus Bus { get; } = new();
+
     public WebApplicationFactory<Program> Api { get; private set; } = null!;
 
     public Task InitializeAsync()
@@ -40,7 +43,7 @@ public sealed class ApiFixture : IAsyncLifetime
     public static WebApplicationFactory<Program> Start()
     {
         var api = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
-            services.AddSingleton<IPaymentGateway>(Gateway)));
+            services.AddSingleton<IPaymentGateway>(Gateway).AddSingleton<IEmailBus>(Bus)));
         _ = api.Server;
         return api;
     }

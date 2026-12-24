@@ -9,6 +9,7 @@ public sealed class PlatformSettings
     public bool PremiumSales { get; set; }
     public bool ConsultationNotices { get; set; }
     public bool PaymentNotices { get; set; }
+    public bool ContentNotices { get; set; }
     public bool RecommendationsEnabled { get; set; }
     /// <summary>How many workouts, and how many nutrition plans, a member gets.</summary>
     public int RecommendationsPerKind { get; set; }

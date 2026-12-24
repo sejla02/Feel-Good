@@ -10,7 +10,7 @@ public sealed class AdminStore(FeelGoodDb db, ConsultationStore consultations)
     // Settings
 
     private static readonly Expression<Func<PlatformSettings, PlatformSettingsDto>> ProjectSettings =
-        x => new(x.PremiumSales, x.ConsultationNotices, x.PaymentNotices, x.RecommendationsEnabled, x.RecommendationsPerKind,
+        x => new(x.PremiumSales, x.ConsultationNotices, x.PaymentNotices, x.ContentNotices, x.RecommendationsEnabled, x.RecommendationsPerKind,
             x.InterestWeight, x.GoalWeight, x.ActivityWeight, x.RatingWeight, x.BmiWeight, x.LevelWeight, x.PopularityWeight);
 
     public Task<PlatformSettingsDto> Settings(CancellationToken ct) => db.PlatformSettings.Select(ProjectSettings).SingleAsync(ct);
@@ -21,6 +21,7 @@ public sealed class AdminStore(FeelGoodDb db, ConsultationStore consultations)
         settings.PremiumSales = input.PremiumSales;
         settings.ConsultationNotices = input.ConsultationNotices;
         settings.PaymentNotices = input.PaymentNotices;
+        settings.ContentNotices = input.ContentNotices;
         settings.RecommendationsEnabled = input.RecommendationsEnabled;
         settings.RecommendationsPerKind = input.RecommendationsPerKind;
         settings.InterestWeight = decimal.Round(input.InterestWeight, 1);
@@ -173,6 +174,8 @@ public sealed class AdminStore(FeelGoodDb db, ConsultationStore consultations)
         await db.SaveChangesAsync(ct);
 
         await db.AccountSessions.Where(x => x.AccountId == id).ExecuteDeleteAsync(ct);
+        await db.OutboxMessages.Where(x => x.AccountId == id).ExecuteDeleteAsync(ct);
+        await db.PasswordResets.Where(x => x.AccountId == id).ExecuteDeleteAsync(ct);
         await db.AccountPhotos.Where(x => x.AccountId == id).ExecuteDeleteAsync(ct);
         await db.RecommendationPreferences.Where(x => x.AccountId == id).ExecuteDeleteAsync(ct);
         await db.ProgressEntries.Where(x => x.OwnerId == id).ExecuteDeleteAsync(ct);

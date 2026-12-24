@@ -19,7 +19,8 @@ public sealed class BosnianValidation : IDisplayMetadataProvider, IValidationMet
         ["Kind"] = "Vrsta sadržaja", ["ContentId"] = "Sadržaj", ["Day"] = "Datum",
         ["Price"] = "Cijena", ["Note"] = "Napomena", ["PlanId"] = "Članarina",
         ["Meals"] = "Obroci", ["ProteinG"] = "Proteini", ["CarbsG"] = "Ugljikohidrati", ["FatG"] = "Masti",
-        ["Role"] = "Uloga", ["Specialty"] = "Specijalnost", ["RecommendationsPerKind"] = "Broj preporuka",
+        ["Login"] = "Korisničko ime ili email", ["Code"] = "Kod", ["CurrentPassword"] = "Trenutna lozinka",
+        ["NewPassword"] = "Nova lozinka", ["Role"] = "Uloga", ["Specialty"] = "Specijalnost", ["RecommendationsPerKind"] = "Broj preporuka",
         ["InterestWeight"] = "Interesi", ["GoalWeight"] = "Cilj", ["ActivityWeight"] = "Aktivnost",
         ["RatingWeight"] = "Ocjene", ["BmiWeight"] = "BMI", ["LevelWeight"] = "Nivo", ["PopularityWeight"] = "Popularnost",
         ["Search"] = "Pretraga", ["Page"] = "Stranica", ["Size"] = "Broj zapisa"

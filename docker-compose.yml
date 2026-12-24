@@ -27,9 +27,39 @@ services:
       # Stripe test keys only; payments stay switched off while these are empty.
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      RABBITMQ_URL: "amqp://feelgood:${RABBITMQ_PASSWORD:-feelgood}@rabbitmq:5672"
     depends_on:
       database:
         condition: service_healthy
+  # Reachable only from the other containers, so the default password is enough locally.
+  rabbitmq:
+    image: rabbitmq:4
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: feelgood
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-feelgood}
+    volumes:
+      - rabbitmq:/var/lib/rabbitmq
+  worker:
+    build:
+      context: backend
+      dockerfile: src/FeelGood.Worker/Dockerfile
+    environment:
+      RABBITMQ_URL: "amqp://feelgood:${RABBITMQ_PASSWORD:-feelgood}@rabbitmq:5672"
+      # Without SMTP settings the emails arrive in the local test mailbox below.
+      SMTP_HOST: ${SMTP_HOST:-mailbox}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-Feel Good <no-reply@feelgood.local>}
+    depends_on:
+      - rabbitmq
+      - mailbox
+  # Test mailbox at http://localhost:8025
+  mailbox:
+    image: axllent/mailpit:v1.35
+    ports:
+      - "127.0.0.1:8025:8025"
   # Run with: docker compose --profile test run --rm --build tests
   test-database:
     image: postgres:16
@@ -42,6 +72,18 @@ services:
       interval: 2s
       timeout: 3s
       retries: 15
+  test-rabbitmq:
+    image: rabbitmq:4
+    profiles: [test]
+    environment:
+      RABBITMQ_DEFAULT_USER: test
+      RABBITMQ_DEFAULT_PASS: test
+    tmpfs: /var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 3s
+      timeout: 10s
+      retries: 20
   tests:
     build:
       context: backend
@@ -50,8 +92,12 @@ services:
     profiles: [test]
     environment:
       TEST_DATABASE_SERVER: "Host=test-database;Username=postgres;Password=test"
+      TEST_RABBITMQ_URL: "amqp://test:test@test-rabbitmq:5672"
     depends_on:
       test-database:
         condition: service_healthy
+      test-rabbitmq:
+        condition: service_healthy
 volumes:
   database:
+  rabbitmq:

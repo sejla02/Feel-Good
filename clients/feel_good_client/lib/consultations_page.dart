@@ -204,8 +204,19 @@ class _ConsultationsPageState extends State<_ConsultationsPage> {
     appBar: AppBar(
       title: Text(widget.trainer ? 'Feel Good · Trener' : 'Konsultacije'),
       actions: [
-        if (widget.onLogout != null)
+        if (widget.onLogout != null) ...[
+          _NoticesChip(api: widget.api),
+          IconButton(
+            tooltip: 'Promijeni lozinku',
+            icon: const Icon(Icons.lock_outline),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => _ChangePasswordPage(api: widget.api),
+              ),
+            ),
+          ),
           TextButton(onPressed: widget.onLogout, child: const Text('Odjava')),
+        ],
       ],
     ),
     body: Padding(

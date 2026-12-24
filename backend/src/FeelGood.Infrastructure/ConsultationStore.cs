@@ -104,6 +104,8 @@ public sealed class ConsultationStore(FeelGoodDb db)
             booking.Changes.Add(new BookingChange { ActorId = actor, Status = BookingStatus.Cancelled, At = now, Reason = "Račun je obrisan." });
             if (booking.MemberId != account)
                 await AddNotice(booking.MemberId, "Status konsultacije", "Rezervacija je otkazana jer trener više nije dostupan.", booking.Slot.StartsAt, ct);
+            else
+                await AddNotice(booking.Slot.TrainerId, "Status konsultacije", "Rezervacija je otkazana jer član više nema račun.", booking.Slot.StartsAt, ct);
         }
         foreach (var slot in await db.ConsultationSlots.Where(s => s.TrainerId == account && s.DeletedAt == null && s.StartsAt > now).ToListAsync(ct))
             slot.DeletedAt = now;
@@ -123,6 +125,7 @@ public sealed class ConsultationStore(FeelGoodDb db)
         booking.Changes.Add(new BookingChange { ActorId = owner, Status = BookingStatus.Pending, At = DateTime.UtcNow });
         db.Add(booking);
         await AddNotice(owner, "Zahtjev za konsultaciju", "Rezervacija je na čekanju.", slot.StartsAt, ct);
+        await AddNotice(slot.TrainerId, "Novi zahtjev za konsultaciju", "Član čeka vašu potvrdu.", slot.StartsAt, ct);
         await db.SaveChangesAsync(ct);
         return booking.Id;
     }, ct);
@@ -185,6 +188,8 @@ public sealed class ConsultationStore(FeelGoodDb db)
                 _ => throw new InvalidOperationException("Unexpected consultation status.")
             };
             await AddNotice(booking.MemberId, "Status konsultacije", message, booking.Slot.StartsAt, ct);
+            if (role == AccountRoles.Member)
+                await AddNotice(booking.Slot.TrainerId, "Status konsultacije", "Član je otkazao rezervaciju.", booking.Slot.StartsAt, ct);
             booking.Changes.Add(new BookingChange { ActorId = owner, Status = input.Status, At = now, Reason = input.Reason?.Trim() });
             await db.SaveChangesAsync(ct);
             return true;
@@ -195,7 +200,7 @@ public sealed class ConsultationStore(FeelGoodDb db)
         if (!await db.PlatformSettings.Select(x => x.ConsultationNotices).SingleAsync(ct)) return;
         db.MemberNotices.Add(new MemberNotice
         {
-            OwnerId = owner, Title = title, Body = $"{message} Termin: {slot:yyyy-MM-dd HH:mm} UTC.",
+            OwnerId = owner, Kind = NoticeKind.Consultation, Title = title, Body = $"{message} Termin: {slot:yyyy-MM-dd HH:mm} UTC.",
             At = DateTime.UtcNow
         });
     }

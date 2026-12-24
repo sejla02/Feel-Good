@@ -21,9 +21,10 @@ case "$mode" in desktop|api|android) ;; *) echo 'Usage: Run Feel Good.command [d
 if [[ ! -e .env ]]; then
     database_password=$(/usr/bin/openssl rand -hex 24)
     signing_key=$(/usr/bin/openssl rand -hex 32)
+    queue_password=$(/usr/bin/openssl rand -hex 24)
     (
         set -o noclobber
-        printf '%s\n' "POSTGRES_PASSWORD=$database_password" "JWT_KEY=$signing_key" \
+        printf '%s\n' "POSTGRES_PASSWORD=$database_password" "JWT_KEY=$signing_key" "RABBITMQ_PASSWORD=$queue_password" \
             'DEMO_ADMIN_PASSWORD=FeelGood-Admin-210211!' \
             'DEMO_MEMBER_PASSWORD=FeelGood-Member-210211!' \
             'DEMO_TRAINER_PASSWORD=FeelGood-Trainer-210211!' > .env
@@ -69,6 +70,7 @@ fi
 
 echo 'Feel Good API is ready at http://127.0.0.1:5080.'
 echo 'Desktop username: admin. Android username: member.'
+echo 'Emails arrive in the test mailbox at http://127.0.0.1:8025 unless SMTP is set in .env.'
 echo 'Use the corresponding demo passwords in the local .env.'
 case "$mode" in
     api) exit 0;;

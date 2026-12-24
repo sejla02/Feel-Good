@@ -297,7 +297,7 @@ public sealed class PaymentStore(FeelGoodDb db, IPaymentGateway gateway, ILogger
     private async Task Notify(Payment payment, string title, string body, CancellationToken ct)
     {
         if (await db.PlatformSettings.Select(x => x.PaymentNotices).SingleAsync(ct))
-            db.MemberNotices.Add(new() { OwnerId = payment.AccountId, Title = title, Body = body, At = DateTime.UtcNow });
+            db.MemberNotices.Add(new() { OwnerId = payment.AccountId, Kind = NoticeKind.Payment, Title = title, Body = body, At = DateTime.UtcNow });
     }
 
     private static async Task<T> Ask<T>(Func<Task<T>> question)
