@@ -1,11 +1,54 @@
+# Secrets and local settings; only the empty template is shared
 .env
 .env.*
+*.env
 !.env.example
+secrets.json
+appsettings.Local.json
+appsettings.Production.json
+docker-compose.override.yml
+
+# Keys and certificates
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.jks
+*.keystore
+key.properties
+
+# Database copies
+*.sql
+*.dump
+
+# Build output
 **/bin/
 **/obj/
-.packages/
-**/.dart_tool/
 **/build/
+**/TestResults/
+*.apk
+*.aab
+*.zip
 
+# Local dependencies and tools
+.packages/
 .pub-cache/
+**/.dart_tool/
+**/.gradle/
+**/Pods/
+**/node_modules/
+local.properties
+
+# Temporary and editor files
+*.log
+*.tmp
+*.swp
+*.user
+*.suo
 .DS_Store
+Thumbs.db
+.idea/
+.vs/
+.vscode/
+*.iml
