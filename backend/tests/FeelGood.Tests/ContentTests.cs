@@ -20,10 +20,10 @@ public sealed class ContentTests(ApiFixture fixture)
         return await response.Content.ReadFromJsonAsync<JsonElement>();
     }
 
-    private static object Plan(string name, object? meals) => new
+    private static object Plan(string name, object? meals, bool premium = true) => new
     {
         name, description = "Opis", durationDays = 7, dailyCalories = 2000, mealSchedule = "Tri obroka",
-        dietTypeId = 5, goalId = 1, premium = true, published = true, meals
+        dietTypeId = 5, goalId = 1, premium, published = true, meals
     };
 
     [Fact]
@@ -92,7 +92,7 @@ public sealed class ContentTests(ApiFixture fixture)
         var admin = await fixture.Admin();
         var (member, _) = await fixture.NewMember();
         var nutrition = route.EndsWith("plans");
-        var item = await Created(await admin.PostAsJsonAsync(route, nutrition ? Plan("Brisanje", TwoMeals)
+        var item = await Created(await admin.PostAsJsonAsync(route, nutrition ? Plan("Brisanje", TwoMeals, premium: false)
             : new { name = "Brisanje", description = "Opis", durationMinutes = 10, published = true }));
         var url = $"{route}/{item.GetProperty("id").GetInt32()}";
         var rating = $"/api/me/recommendations/ratings/{(nutrition ? "Nutrition" : "Workout")}/{item.GetProperty("id").GetInt32()}";

@@ -142,7 +142,7 @@ class _ProgressPageState extends State<_ProgressPage> {
               child: ListTile(
                 title: const Text('Kalorije'),
                 trailing: Text(
-                  '${summary?['calories'] ?? '–'} kcal',
+                  '${summary == null ? '–' : _number(summary!['calories'])} kcal',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
@@ -151,7 +151,7 @@ class _ProgressPageState extends State<_ProgressPage> {
               child: ListTile(
                 title: const Text('Voda'),
                 trailing: Text(
-                  '${summary?['waterMl'] ?? '–'} ml',
+                  '${summary == null ? '–' : _number(summary!['waterMl'])} ml',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),

@@ -38,10 +38,11 @@ public sealed class ConsultationsController(ConsultationStore store) : Controlle
     public async Task<IActionResult> Book(BookingInput input, CancellationToken ct) =>
         StatusCode(201, new { id = await store.Book(Owner, input.SlotId, ct) });
 
+    /// <summary>The app sends the start and end of a day in the user's own time zone. The end is not included.</summary>
     [HttpGet("bookings")]
-    public Task<Page<BookingDto>> Bookings(BookingStatus? status, DateOnly? day, [StringLength(120)] string? search,
+    public Task<Page<BookingDto>> Bookings(BookingStatus? status, DateTimeOffset? from, DateTimeOffset? to, [StringLength(120)] string? search,
         [Range(1, 1000000)] int page = 1, [Range(1, 100)] int size = 20, CancellationToken ct = default) =>
-        store.Bookings(Owner, Role, status, day, search, page, size, ct);
+        store.Bookings(Owner, Role, status, from, to, search, page, size, ct);
 
     [HttpPut("bookings/{id:int}/status")]
     public async Task<IActionResult> Transition(int id, TransitionInput input, CancellationToken ct) =>

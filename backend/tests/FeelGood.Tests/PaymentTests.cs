@@ -235,7 +235,12 @@ public sealed class PaymentTests(ApiFixture fixture)
             Assert.Equal(HttpStatusCode.NotFound, (await member.PostAsJsonAsync("/api/me/activity/logs",
                 new { workoutId = id, day = DateTime.UtcNow.ToString("yyyy-MM-dd"), durationMinutes = 5 })).StatusCode);
 
+        var rating = $"/api/me/recommendations/ratings/{enroll.kind}/{id}";
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.PutAsJsonAsync(rating, new { score = 5 })).StatusCode);
+        Assert.False(await fixture.Database(db => db.ContentRatings.AnyAsync(r => workout ? r.WorkoutId == id : r.NutritionPlanId == id)));
+
         await Pay(member);
+        Assert.Equal(HttpStatusCode.NoContent, (await member.PutAsJsonAsync(rating, new { score = 5 })).StatusCode);
         Assert.Contains("Tajna", await member.GetStringAsync($"/api/{route}/{id}"));
         Assert.Equal(HttpStatusCode.Created, (await member.PostAsJsonAsync("/api/me/activity/enrollments", enroll)).StatusCode);
     }

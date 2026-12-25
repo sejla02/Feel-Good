@@ -50,7 +50,7 @@ Future<bool> _showCatalogDetails(
         ),
       ),
       actions: [
-        if (member)
+        if (member && data['locked'] != true)
           PopupMenuButton<int>(
             tooltip: 'Ocijeni sadržaj',
             child: const Padding(

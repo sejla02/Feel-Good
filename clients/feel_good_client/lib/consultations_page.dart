@@ -15,6 +15,10 @@ String _slotTime(String raw) {
   return '${_showDay(local)} · ${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
 }
 
+/// When the local day begins, as a UTC time for the server.
+String _dayStart(DateTime day, int later) =>
+    DateTime(day.year, day.month, day.day + later).toUtc().toIso8601String();
+
 class _ConsultationsPage extends StatefulWidget {
   const _ConsultationsPage({
     required this.api,
@@ -78,7 +82,10 @@ class _ConsultationsPageState extends State<_ConsultationsPage> {
         'page': '$nextPage',
         'search': search.text.trim(),
         if (bookings && status != null) 'status': '$status',
-        if (bookings && day != null) 'day': _dateKey(day!),
+        if (bookings && day != null) ...{
+          'from': _dayStart(day!, 0),
+          'to': _dayStart(day!, 1),
+        },
       },
     ).query;
     final route = bookings ? 'bookings' : 'slots';
@@ -287,9 +294,7 @@ class _ConsultationsPageState extends State<_ConsultationsPage> {
                 ),
                 TextButton.icon(
                   icon: const Icon(Icons.calendar_today),
-                  label: Text(
-                    day == null ? 'Datum termina (UTC)' : _showDay(day!),
-                  ),
+                  label: Text(day == null ? 'Datum termina' : _showDay(day!)),
                   onPressed: busy
                       ? null
                       : () async {

@@ -138,16 +138,12 @@ public sealed class ConsultationStore(FeelGoodDb db)
     };
 
     public async Task<Page<BookingDto>> Bookings(string owner, string role, BookingStatus? status,
-        DateOnly? day, string? search, int page, int size, CancellationToken ct)
+        DateTimeOffset? from, DateTimeOffset? to, string? search, int page, int size, CancellationToken ct)
     {
         var query = Visible(owner, role).AsNoTracking();
         if (status is not null) query = query.Where(b => b.Status == status);
-        if (day is { } date)
-        {
-            var start = date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
-            var end = start.AddDays(1);
-            query = query.Where(b => b.Slot.StartsAt >= start && b.Slot.StartsAt < end);
-        }
+        if (from?.UtcDateTime is { } start) query = query.Where(b => b.Slot.StartsAt >= start);
+        if (to?.UtcDateTime is { } end) query = query.Where(b => b.Slot.StartsAt < end);
         if (!string.IsNullOrWhiteSpace(search))
         {
             var term = search.Trim().ToLowerInvariant();

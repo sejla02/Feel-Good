@@ -57,6 +57,28 @@ public sealed class ExistingFeatureTests(ApiFixture fixture)
         Assert.Equal(2, notices.GetProperty("total").GetInt32());
     }
 
+    [Fact]
+    public async Task Bookings_are_filtered_by_the_local_day()
+    {
+        var trainer = await fixture.Trainer();
+        var (member, _) = await fixture.NewMember();
+        // Half past midnight in Sarajevo in winter, which is still the previous day in UTC.
+        var start = new DateTimeOffset(DateTime.UtcNow.Year + 1, 1, 20, 23, 30, 0, TimeSpan.Zero);
+        var slot = await Id(await trainer.PostAsJsonAsync("/api/consultations/slots",
+            new { trainerId = "Trainer", startsAt = start, endsAt = start.AddMinutes(30) }));
+        await Id(await member.PostAsJsonAsync("/api/consultations/bookings", new { slotId = slot }));
+
+        async Task<int> Count(int day)
+        {
+            var from = new DateTimeOffset(start.Year, 1, day, 0, 0, 0, TimeSpan.FromHours(1)).UtcDateTime;
+            return (await member.GetFromJsonAsync<JsonElement>(
+                $"/api/consultations/bookings?from={from:O}&to={from.AddDays(1):O}")).GetProperty("total").GetInt32();
+        }
+        Assert.Equal(0, await Count(20));
+        Assert.Equal(1, await Count(21));
+        Assert.Equal(0, await Count(22));
+    }
+
     [Theory, InlineData(3), InlineData(4)]
     public async Task Closed_booking_keeps_history_but_rejects_messages(int status)
     {

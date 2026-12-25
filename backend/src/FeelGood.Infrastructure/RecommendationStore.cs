@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FeelGood.Infrastructure;
 
+public enum RatingResult { Done, NotFound, PremiumRequired }
+
 public sealed class RecommendationStore(FeelGoodDb db, IMemberships memberships)
 {
     public Task<string?> Interests(string owner, CancellationToken ct) =>
@@ -15,24 +17,27 @@ public sealed class RecommendationStore(FeelGoodDb db, IMemberships memberships)
             ON CONFLICT ("AccountId") DO UPDATE SET "Interests"=EXCLUDED."Interests"
             """, ct);
 
-    public async Task<bool> Rate(string owner, CatalogKind kind, int id, short score, CancellationToken ct)
+    public async Task<RatingResult> Rate(string owner, CatalogKind kind, int id, short score, CancellationToken ct)
     {
-        if (kind == CatalogKind.Workout && await db.Workouts.AnyAsync(w => w.Id == id && w.Published, ct))
-        {
+        if (!Enum.IsDefined(kind)) return RatingResult.NotFound;
+        var content = kind == CatalogKind.Workout
+            ? db.Workouts.Where(w => w.Id == id && w.Published).Select(w => (bool?)w.Premium)
+            : db.NutritionPlans.Where(p => p.Id == id && p.Published).Select(p => (bool?)p.Premium);
+        if (await content.SingleOrDefaultAsync(ct) is not { } premium) return RatingResult.NotFound;
+        // A member cannot judge content whose details are locked.
+        if (premium && !await memberships.HasPremium(owner, ct)) return RatingResult.PremiumRequired;
+
+        if (kind == CatalogKind.Workout)
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO "ContentRatings" ("AccountId","WorkoutId","Score","RatedAt") VALUES ({owner},{id},{score},{DateTime.UtcNow})
                 ON CONFLICT ("AccountId","WorkoutId") DO UPDATE SET "Score"=EXCLUDED."Score", "RatedAt"=EXCLUDED."RatedAt"
                 """, ct);
-            return true;
-        }
-        if (kind != CatalogKind.Nutrition || !await db.NutritionPlans.AnyAsync(w => w.Id == id && w.Published, ct))
-            return false;
-
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "ContentRatings" ("AccountId","NutritionPlanId","Score","RatedAt") VALUES ({owner},{id},{score},{DateTime.UtcNow})
-            ON CONFLICT ("AccountId","NutritionPlanId") DO UPDATE SET "Score"=EXCLUDED."Score", "RatedAt"=EXCLUDED."RatedAt"
-            """, ct);
-        return true;
+        else
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO "ContentRatings" ("AccountId","NutritionPlanId","Score","RatedAt") VALUES ({owner},{id},{score},{DateTime.UtcNow})
+                ON CONFLICT ("AccountId","NutritionPlanId") DO UPDATE SET "Score"=EXCLUDED."Score", "RatedAt"=EXCLUDED."RatedAt"
+                """, ct);
+        return RatingResult.Done;
     }
 
     /// <returns>Null when an administrator switched recommendations off.</returns>

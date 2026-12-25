@@ -32,5 +32,11 @@ public sealed class RecommendationsController(RecommendationStore store) : Contr
 
     [HttpPut("ratings/{kind}/{id:int}")]
     public async Task<IActionResult> Rate(CatalogKind kind, int id, ScoreInput input, CancellationToken ct) =>
-        await store.Rate(Owner, kind, id, input.Score, ct) ? NoContent() : NotFound();
+        await store.Rate(Owner, kind, id, input.Score, ct) switch
+        {
+            RatingResult.Done => NoContent(),
+            RatingResult.PremiumRequired => StatusCode(StatusCodes.Status403Forbidden,
+                new ProblemDetails { Detail = "Za ovaj sadržaj je potrebna Premium članarina." }),
+            _ => NotFound()
+        };
 }
