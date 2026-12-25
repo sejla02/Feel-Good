@@ -49,9 +49,10 @@ public sealed class MembershipsController(PaymentStore store, IPaymentGateway ga
     public async Task<IActionResult> RequestRefund(int id, RefundInput input, CancellationToken ct) =>
         await store.RequestRefund(Owner, id, input.Reason, ct) ? StatusCode(StatusCodes.Status201Created) : NotFound();
 
+    /// <summary>The app sends the period as times in UTC, from the user's own midnight. The end is not included.</summary>
     [HttpGet("payments"), Authorize(Roles = AccountRoles.Admin)]
     public Task<Page<PaymentDto>> Payments(PaymentStatus? status, bool openRefund = false, [StringLength(120)] string? search = null,
-        DateOnly? from = null, DateOnly? to = null,
+        DateTimeOffset? from = null, DateTimeOffset? to = null,
         [Range(1, 1000000)] int page = 1, [Range(1, 100)] int size = 20, CancellationToken ct = default) =>
         store.Payments(null, status, openRefund, search, from, to, page, size, ct);
 

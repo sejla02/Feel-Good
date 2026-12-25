@@ -275,9 +275,18 @@ public sealed class AdministrationTests(ApiFixture fixture)
     {
         var admin = await fixture.Admin();
         var (member, username) = await fixture.NewMember();
-        await PaidPayment(await Me(member));
-        async Task<int> Count(int from, int to) => Total(await Json(admin, $"/api/payments?search={username}" +
-            $"&from={DateTime.UtcNow.AddDays(from):yyyy-MM-dd}&to={DateTime.UtcNow.AddDays(to):yyyy-MM-dd}"));
-        Assert.Equal((1, 0, 0), (await Count(-1, 0), await Count(-5, -1), await Count(1, 5)));
+        var id = await Me(member);
+        await PaidPayment(id);
+        // Half past midnight on 21 January in Sarajevo, which is still the previous day in UTC.
+        var paid = new DateTime(2026, 1, 20, 23, 30, 0, DateTimeKind.Utc);
+        await fixture.Database(db => db.Payments.Where(x => x.AccountId == id)
+            .ExecuteUpdateAsync(set => set.SetProperty(x => x.CreatedAt, paid)));
+
+        async Task<int> Count(int first, int last)
+        {
+            string Midnight(int day) => new DateTimeOffset(2026, 1, day, 0, 0, 0, TimeSpan.FromHours(1)).UtcDateTime.ToString("O");
+            return Total(await Json(admin, $"/api/payments?search={username}&from={Midnight(first)}&to={Midnight(last + 1)}"));
+        }
+        Assert.Equal((0, 1, 1, 0), (await Count(20, 20), await Count(21, 21), await Count(15, 21), await Count(22, 25)));
     }
 }

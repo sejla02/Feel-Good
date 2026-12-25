@@ -104,7 +104,7 @@ class _ReportsPageState extends State<_ReportsPage> {
     final range = selected == _Report.transactions ? period : null;
     final days = range == null
         ? ''
-        : '&from=${_dateKey(range.start)}&to=${_dateKey(range.end)}';
+        : '&from=${_dayStart(range.start, 0)}&to=${_dayStart(range.end, 1)}';
     num income = 0;
     num returned = 0;
     setState(() {

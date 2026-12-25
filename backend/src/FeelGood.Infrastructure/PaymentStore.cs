@@ -83,21 +83,13 @@ public sealed class PaymentStore(FeelGoodDb db, IPaymentGateway gateway, ILogger
     // Payments
 
     public async Task<Page<PaymentDto>> Payments(string? owner, PaymentStatus? status, bool openRefund, string? search,
-        DateOnly? from, DateOnly? to, int page, int size, CancellationToken ct)
+        DateTimeOffset? from, DateTimeOffset? to, int page, int size, CancellationToken ct)
     {
         var query = db.Payments.AsNoTracking();
         if (owner is not null) query = query.Where(x => x.AccountId == owner);
         if (status is { } value) query = query.Where(x => x.Status == value);
-        if (from is { } first)
-        {
-            var start = first.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
-            query = query.Where(x => x.CreatedAt >= start);
-        }
-        if (to is { } last)
-        {
-            var end = last.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc).AddDays(1);
-            query = query.Where(x => x.CreatedAt < end);
-        }
+        if (from?.UtcDateTime is { } start) query = query.Where(x => x.CreatedAt >= start);
+        if (to?.UtcDateTime is { } end) query = query.Where(x => x.CreatedAt < end);
         if (openRefund)
             query = query.Where(x => x.Refunds.Any(r => r.Status == RefundStatus.Pending ||
                 r.Status == RefundStatus.Approved && r.StripeRefundId == null));
