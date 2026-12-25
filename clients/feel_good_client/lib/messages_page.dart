@@ -54,7 +54,7 @@ class _MessagesPageState extends State<_MessagesPage> {
       await operation();
       error = null;
     } catch (failure) {
-      error = failure.toString();
+      error = _problemText(failure);
     } finally {
       if (mounted) setState(() => busy = false);
     }

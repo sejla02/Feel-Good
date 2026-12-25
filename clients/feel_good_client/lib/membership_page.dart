@@ -16,6 +16,16 @@ String? _refundText(Json payment) {
   };
 }
 
+Widget _paymentNote(Json payment, String text) => Column(
+  crossAxisAlignment: CrossAxisAlignment.start,
+  children: [
+    Text(text),
+    const SizedBox(height: 4),
+    _StatusBadge.payment(payment['status'] as int),
+    if (_refundText(payment) case final note?) Text(note),
+  ],
+);
+
 /// Asks for a text. Returns null when the dialog is closed.
 Future<String?> _askText(
   BuildContext context,
@@ -142,7 +152,7 @@ class _MembershipPageState extends State<_MembershipPage> {
     try {
       await operation();
     } catch (failure) {
-      if (mounted) error = failure.toString();
+      if (mounted) error = _problemText(failure);
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -283,34 +293,34 @@ class _MembershipPageState extends State<_MembershipPage> {
             Text('Moje uplate', style: titles.titleLarge),
             if (payments.isEmpty) const ListTile(title: Text('Nema uplata.')),
             for (final payment in payments)
-              ListTile(
-                title: Text(
-                  '${payment['planName']} · ${_price(payment['amount'])}',
-                ),
-                subtitle: Text(
-                  [
-                    '${_localDay(payment['createdAt'])} · ${_option(_paymentStates, payment['status'])}',
-                    ?_refundText(payment),
-                  ].join('\n'),
-                ),
-                trailing: switch (payment['status']) {
-                  1 => TextButton(
-                    onPressed: busy
-                        ? null
-                        : () => _run(() => _check(payment['id'] as int)),
-                    child: const Text('Provjeri'),
+              Card(
+                child: ListTile(
+                  title: Text(
+                    '${payment['planName']} · ${_price(payment['amount'])}',
                   ),
-                  2
-                      when payment['refund'] == null ||
-                          payment['refund']['status'] == 3 =>
-                    TextButton(
+                  subtitle: _paymentNote(
+                    payment,
+                    _localDay(payment['createdAt']),
+                  ),
+                  trailing: switch (payment['status']) {
+                    1 => TextButton(
                       onPressed: busy
                           ? null
-                          : () => _refund(payment['id'] as int),
-                      child: const Text('Povrat'),
+                          : () => _run(() => _check(payment['id'] as int)),
+                      child: const Text('Provjeri'),
                     ),
-                  _ => null,
-                },
+                    2
+                        when payment['refund'] == null ||
+                            payment['refund']['status'] == 3 =>
+                      TextButton(
+                        onPressed: busy
+                            ? null
+                            : () => _refund(payment['id'] as int),
+                        child: const Text('Povrat'),
+                      ),
+                    _ => null,
+                  },
+                ),
               ),
             if (total > 20)
               Row(
@@ -379,7 +389,7 @@ class _AdminPaymentsState extends State<_AdminPayments> {
     try {
       await operation();
     } catch (failure) {
-      if (mounted) error = failure.toString();
+      if (mounted) error = _problemText(failure);
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -495,35 +505,33 @@ class _AdminPaymentsState extends State<_AdminPayments> {
               ],
             ),
             for (final plan in plans)
-              ListTile(
-                title: Text(plan['name'] as String),
-                subtitle: Text(
-                  '${_price(plan['price'])} · ${plan['durationDays']} dana · ${plan['active'] == true ? 'U ponudi' : 'Nije u ponudi'}',
-                ),
-                trailing: TextButton(
-                  onPressed: busy ? null : () => _edit(plan),
-                  child: const Text('Uredi'),
+              Card(
+                child: ListTile(
+                  title: Text(plan['name'] as String),
+                  subtitle: Text(
+                    '${_price(plan['price'])} · ${plan['durationDays']} dana · ${plan['active'] == true ? 'U ponudi' : 'Nije u ponudi'}',
+                  ),
+                  trailing: TextButton(
+                    onPressed: busy ? null : () => _edit(plan),
+                    child: const Text('Uredi'),
+                  ),
                 ),
               ),
             const SizedBox(height: 16),
             Text('Uplate', style: titles.titleLarge),
+            const SizedBox(height: 8),
             Row(
               children: [
                 Expanded(
                   child: TextField(
                     controller: search,
                     maxLength: 120,
-                    decoration: const InputDecoration(
-                      labelText: 'Pretraži po članu',
-                      counterText: '',
+                    decoration: _searchBox(
+                      'Pretraži po članu',
+                      onSearch: busy ? null : () => _run(() => _load(1)),
                     ),
                     onSubmitted: (_) => _run(() => _load(1)),
                   ),
-                ),
-                const SizedBox(width: 12),
-                OutlinedButton(
-                  onPressed: busy ? null : () => _run(() => _load(1)),
-                  child: const Text('Pretraži'),
                 ),
               ],
             ),
@@ -563,17 +571,17 @@ class _AdminPaymentsState extends State<_AdminPayments> {
             if (!busy && payments.isEmpty)
               const ListTile(title: Text('Nema uplata za prikaz.')),
             for (final payment in payments)
-              ListTile(
-                title: Text(
-                  '${payment['memberName']} (${payment['username']}) · ${_price(payment['amount'])}',
+              Card(
+                child: ListTile(
+                  title: Text(
+                    '${payment['memberName']} (${payment['username']}) · ${_price(payment['amount'])}',
+                  ),
+                  subtitle: _paymentNote(
+                    payment,
+                    '${payment['planName']} · ${_localDay(payment['createdAt'])}',
+                  ),
+                  trailing: _refundActions(payment),
                 ),
-                subtitle: Text(
-                  [
-                    '${payment['planName']} · ${_localDay(payment['createdAt'])} · ${_option(_paymentStates, payment['status'])}',
-                    ?_refundText(payment),
-                  ].join('\n'),
-                ),
-                trailing: _refundActions(payment),
               ),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,

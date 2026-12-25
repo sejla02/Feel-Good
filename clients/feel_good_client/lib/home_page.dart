@@ -45,14 +45,10 @@ class _HomeOverviewState extends State<_HomeOverview> with _Running {
     recommendations = (suggested['items'] as List).cast<Json>();
   }
 
-  String number(num value) => value
-      .toStringAsFixed(value == value.roundToDouble() ? 0 : 1)
-      .replaceAll('.', ',');
-
   Widget tile(IconData icon, String label, String value, [String? note]) =>
       Card(
         child: ListTile(
-          leading: Icon(icon),
+          leading: Icon(icon, color: _violet),
           title: Text(label),
           subtitle: note == null ? null : Text(note),
           trailing: Text(value, style: Theme.of(context).textTheme.titleMedium),
@@ -79,25 +75,25 @@ class _HomeOverviewState extends State<_HomeOverview> with _Running {
           tile(
             Icons.local_fire_department_outlined,
             'Kalorije',
-            '${number(data['calories'] as num)} kcal',
+            '${_number(data['calories'] as num)} kcal',
           ),
           tile(
             Icons.water_drop_outlined,
             'Voda',
-            '${number(water)} ml',
-            'Čaše od 250 ml: ${number(water / 250)}',
+            '${_number(water)} ml',
+            'Čaše od 250 ml: ${_number(water / 250)}',
           ),
           tile(
             Icons.monitor_weight_outlined,
             'Težina',
-            weight == null ? '–' : '${number(weight['value'] as num)} kg',
+            weight == null ? '–' : '${_number(weight['value'])} kg',
             weight == null
                 ? 'Nema zapisa'
-                : 'BMI ${number(weight['bmi'] as num)}${change == null ? '' : ' · ovaj mjesec ${change > 0
+                : 'BMI ${_number(weight['bmi'])}${change == null ? '' : ' · ovaj mjesec ${change > 0
                             ? '+'
                             : change < 0
                             ? '−'
-                            : ''}${number(change.abs())} kg'}',
+                            : ''}${_number(change.abs())} kg'}',
           ),
           _WaterChart(days: (data['water'] as List).cast<Json>()),
           heading('Nadolazeće konsultacije'),
@@ -106,11 +102,10 @@ class _HomeOverviewState extends State<_HomeOverview> with _Running {
           for (final item in (data['consultations'] as List).cast<Json>())
             Card(
               child: ListTile(
-                leading: const Icon(Icons.event_available),
+                leading: const Icon(Icons.event_available, color: _violet),
                 title: Text(item['trainer'] as String),
-                subtitle: Text(
-                  '${_slotTime(item['startsAt'] as String)} · ${_bookingStatuses[(item['status'] as int) - 1]}',
-                ),
+                subtitle: Text(_slotTime(item['startsAt'] as String)),
+                trailing: _StatusBadge.booking(item['status'] as int),
                 onTap: () => widget.open(
                   _ConsultationsPage(api: widget.api, admin: false),
                 ),

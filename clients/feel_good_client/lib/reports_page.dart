@@ -167,7 +167,7 @@ class _ReportsPageState extends State<_ReportsPage> {
           ),
           build: (_) => [
             pw.Text(
-              '${_dateKey(DateTime.now())} · ${rows.length} zapisa${term.isEmpty ? '' : ' · Pretraga: $term'}${range == null ? '' : ' · Period: ${_dateKey(range.start)} – ${_dateKey(range.end)}'}',
+              '${_showDay(DateTime.now())} · ${rows.length} zapisa${term.isEmpty ? '' : ' · Pretraga: $term'}${range == null ? '' : ' · Period: ${_showDay(range.start)} – ${_showDay(range.end)}'}',
               style: const pw.TextStyle(fontSize: 10),
             ),
             if (selected == _Report.transactions) ...[
@@ -203,7 +203,7 @@ class _ReportsPageState extends State<_ReportsPage> {
         await Printing.sharePdf(bytes: bytes, filename: name);
       }
     } catch (failure) {
-      if (mounted) error = failure.toString();
+      if (mounted) error = _problemText(failure);
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -215,86 +215,92 @@ class _ReportsPageState extends State<_ReportsPage> {
     body: Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 620),
-        child: ListView(
-          padding: const EdgeInsets.all(24),
-          children: [
-            DropdownButtonFormField<_Report>(
-              initialValue: report,
-              decoration: const InputDecoration(labelText: 'Vrsta izvještaja'),
-              items: [
-                for (final option in _Report.values)
-                  DropdownMenuItem(value: option, child: Text(option.title)),
-              ],
-              onChanged: busy
-                  ? null
-                  : (value) => setState(() => report = value!),
-            ),
-            TextField(
-              controller: search,
-              maxLength: 120,
-              enabled: !busy,
-              decoration: const InputDecoration(
-                labelText: 'Pretraga (opcionalno)',
+        child: _outlinedFields(
+          context,
+          ListView(
+            padding: const EdgeInsets.all(24),
+            children: [
+              DropdownButtonFormField<_Report>(
+                initialValue: report,
+                decoration: const InputDecoration(
+                  labelText: 'Vrsta izvještaja',
+                ),
+                items: [
+                  for (final option in _Report.values)
+                    DropdownMenuItem(value: option, child: Text(option.title)),
+                ],
+                onChanged: busy
+                    ? null
+                    : (value) => setState(() => report = value!),
               ),
-            ),
-            if (report == _Report.transactions)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Wrap(
-                  children: [
-                    TextButton.icon(
-                      icon: const Icon(Icons.date_range),
-                      label: Text(
-                        period == null
-                            ? 'Sav period'
-                            : '${_dateKey(period!.start)} – ${_dateKey(period!.end)}',
-                      ),
-                      onPressed: busy
-                          ? null
-                          : () async {
-                              final selected = await showDateRangePicker(
-                                context: context,
-                                firstDate: DateTime(2020),
-                                lastDate: DateTime.now(),
-                                initialDateRange: period,
-                              );
-                              if (selected != null && mounted)
-                                setState(() => period = selected);
-                            },
-                    ),
-                    if (period != null)
-                      TextButton(
+              const SizedBox(height: 14),
+              TextField(
+                controller: search,
+                maxLength: 120,
+                enabled: !busy,
+                decoration: const InputDecoration(
+                  labelText: 'Pretraga (opcionalno)',
+                ),
+              ),
+              if (report == _Report.transactions)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Wrap(
+                    children: [
+                      TextButton.icon(
+                        icon: const Icon(Icons.date_range),
+                        label: Text(
+                          period == null
+                              ? 'Sav period'
+                              : '${_showDay(period!.start)} – ${_showDay(period!.end)}',
+                        ),
                         onPressed: busy
                             ? null
-                            : () => setState(() => period = null),
-                        child: const Text('Ukloni period'),
+                            : () async {
+                                final selected = await showDateRangePicker(
+                                  context: context,
+                                  firstDate: DateTime(2020),
+                                  lastDate: DateTime.now(),
+                                  initialDateRange: period,
+                                );
+                                if (selected != null && mounted)
+                                  setState(() => period = selected);
+                              },
                       ),
-                  ],
+                      if (period != null)
+                        TextButton(
+                          onPressed: busy
+                              ? null
+                              : () => setState(() => period = null),
+                          child: const Text('Ukloni period'),
+                        ),
+                    ],
+                  ),
                 ),
+              if (error case final message?)
+                Text(
+                  message,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              if (busy) const LinearProgressIndicator(),
+              Wrap(
+                spacing: 12,
+                runSpacing: 8,
+                children: [
+                  FilledButton.icon(
+                    onPressed: busy ? null : () => export(print: false),
+                    icon: const Icon(Icons.download),
+                    label: const Text('Preuzmi PDF'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: busy ? null : () => export(print: true),
+                    icon: const Icon(Icons.print_outlined),
+                    label: const Text('Ispiši'),
+                  ),
+                ],
               ),
-            if (error case final message?)
-              Text(
-                message,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            if (busy) const LinearProgressIndicator(),
-            Wrap(
-              spacing: 12,
-              runSpacing: 8,
-              children: [
-                FilledButton.icon(
-                  onPressed: busy ? null : () => export(print: false),
-                  icon: const Icon(Icons.download),
-                  label: const Text('Preuzmi PDF'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: busy ? null : () => export(print: true),
-                  icon: const Icon(Icons.print_outlined),
-                  label: const Text('Ispiši'),
-                ),
-              ],
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     ),

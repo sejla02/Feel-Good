@@ -4,7 +4,7 @@ const _activityPath = '/api/me/activity';
 const _weekdays = ['Pon', 'Uto', 'Sri', 'Čet', 'Pet', 'Sub', 'Ned'];
 
 String _localDay(Object? timestamp) =>
-    _dateKey(DateTime.parse(timestamp as String).toLocal());
+    _showDay(DateTime.parse(timestamp as String).toLocal());
 
 class _ActivityPage extends StatefulWidget {
   const _ActivityPage({required this.api});
@@ -42,7 +42,7 @@ class _ActivityPageState extends State<_ActivityPage> {
     try {
       await operation();
     } catch (failure) {
-      if (mounted) error = failure.toString();
+      if (mounted) error = _problemText(failure);
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -232,7 +232,7 @@ class _ActivityPageState extends State<_ActivityPage> {
                 title: Text(log['name'] as String),
                 subtitle: Text(
                   [
-                    log['day'],
+                    _dayText(log['day']),
                     log['type'],
                     '${log['durationMinutes']} min',
                     if (log['calories'] != null) '${log['calories']} kcal',
@@ -391,7 +391,7 @@ class _WorkoutLogFormState extends State<_WorkoutLogForm> {
             ),
             TextButton.icon(
               icon: const Icon(Icons.calendar_today),
-              label: Text(_dateKey(day)),
+              label: Text(_showDay(day)),
               onPressed: () async {
                 final selected = await showDatePicker(
                   context: context,
@@ -457,7 +457,7 @@ class _WeekChart extends StatelessWidget {
                   Expanded(
                     child: Tooltip(
                       message:
-                          '${days[index]['day']}: ${minutes[index]} min · ${days[index]['calories']} kcal',
+                          '${_dayText(days[index]['day'])}: ${minutes[index]} min · ${days[index]['calories']} kcal',
                       excludeFromSemantics: true,
                       child: Semantics(
                         label: '${_weekdays[index]}, ${minutes[index]} minuta',

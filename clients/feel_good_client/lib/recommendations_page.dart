@@ -161,7 +161,7 @@ class _RecommendationsPageState extends State<_RecommendationsPage> {
     try {
       await action();
     } catch (failure) {
-      if (mounted) error = failure.toString();
+      if (mounted) error = _problemText(failure);
     } finally {
       if (mounted) setState(() => busy = false);
     }

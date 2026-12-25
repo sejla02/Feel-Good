@@ -25,9 +25,12 @@ const _metrics = [
 ];
 
 class _ProgressPage extends StatefulWidget {
-  const _ProgressPage({required this.api});
+  const _ProgressPage({required this.api, this.onSessionEnded});
 
   final Api api;
+
+  /// Used when the page is a tab, which cannot be closed.
+  final VoidCallback? onSessionEnded;
 
   @override
   State<_ProgressPage> createState() => _ProgressPageState();
@@ -58,7 +61,7 @@ class _ProgressPageState extends State<_ProgressPage> {
     try {
       await operation();
     } catch (failure) {
-      if (mounted) error = failure.toString();
+      if (mounted) error = _problemText(failure);
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -130,7 +133,7 @@ class _ProgressPageState extends State<_ProgressPage> {
             ),
           if (widget.api.token == null)
             OutlinedButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: widget.onSessionEnded ?? () => Navigator.pop(context),
               child: const Text('Nazad na prijavu'),
             )
           else ...[
@@ -138,13 +141,19 @@ class _ProgressPageState extends State<_ProgressPage> {
             Card(
               child: ListTile(
                 title: const Text('Kalorije'),
-                trailing: Text('${summary?['calories'] ?? '–'} kcal'),
+                trailing: Text(
+                  '${summary?['calories'] ?? '–'} kcal',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
               ),
             ),
             Card(
               child: ListTile(
                 title: const Text('Voda'),
-                trailing: Text('${summary?['waterMl'] ?? '–'} ml'),
+                trailing: Text(
+                  '${summary?['waterMl'] ?? '–'} ml',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
               ),
             ),
             Card(
@@ -153,7 +162,7 @@ class _ProgressPageState extends State<_ProgressPage> {
                 subtitle: Text(
                   weight == null
                       ? 'Nema zapisa'
-                      : '${weight['value']} kg · BMI ${weight['bmi']}',
+                      : '${_number(weight['value'])} kg · BMI ${_number(weight['bmi'])}',
                 ),
               ),
             ),
@@ -170,10 +179,10 @@ class _ProgressPageState extends State<_ProgressPage> {
             for (final entry in history)
               ListTile(
                 title: Text(
-                  '${_metrics[(entry['metric'] as int) - 1].label} · ${entry['value']} ${_metrics[(entry['metric'] as int) - 1].unit}',
+                  '${_metrics[(entry['metric'] as int) - 1].label} · ${_number(entry['value'])} ${_metrics[(entry['metric'] as int) - 1].unit}',
                 ),
                 subtitle: Text(
-                  '${entry['day']}${entry['bmi'] == null ? '' : ' · BMI ${entry['bmi']}'}',
+                  '${_dayText(entry['day'])}${entry['bmi'] == null ? '' : ' · BMI ${_number(entry['bmi'])}'}',
                 ),
                 trailing: IconButton(
                   tooltip: 'Obriši zapis',
@@ -274,7 +283,7 @@ class _ProgressFormState extends State<_ProgressForm> {
                 ),
               TextButton.icon(
                 icon: const Icon(Icons.calendar_today),
-                label: Text(_dateKey(day)),
+                label: Text(_showDay(day)),
                 onPressed: () async {
                   final selected = await showDatePicker(
                     context: context,
@@ -337,7 +346,7 @@ class _WeightChart extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              '${values.first} → ${values.last} kg · ${points.length} zapisa',
+              '${_number(values.first)} → ${_number(values.last)} kg · ${points.length} zapisa',
             ),
             const SizedBox(height: 12),
             Semantics(
@@ -354,8 +363,8 @@ class _WeightChart extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(points.first['day'] as String),
-                if (points.length > 1) Text(points.last['day'] as String),
+                Text(_dayText(points.first['day'])),
+                if (points.length > 1) Text(_dayText(points.last['day'])),
               ],
             ),
           ],

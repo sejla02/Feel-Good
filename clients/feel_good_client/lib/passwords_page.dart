@@ -4,12 +4,15 @@ Widget _passwordField(
   TextEditingController controller,
   String label, {
   required String? Function(String) check,
-}) => TextFormField(
-  controller: controller,
-  obscureText: true,
-  maxLength: 128,
-  decoration: InputDecoration(labelText: label),
-  validator: (text) => check(text ?? ''),
+}) => Padding(
+  padding: const EdgeInsets.only(top: 12),
+  child: TextFormField(
+    controller: controller,
+    obscureText: true,
+    maxLength: 128,
+    decoration: InputDecoration(labelText: label),
+    validator: (text) => check(text ?? ''),
+  ),
 );
 
 String? _checkNewPassword(String text) =>
@@ -21,12 +24,20 @@ Widget _passwordForm(
   List<Widget> children,
 ) => Scaffold(
   appBar: AppBar(title: Text(title)),
-  body: Center(
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 520),
-      child: Form(
-        key: form,
-        child: ListView(padding: const EdgeInsets.all(20), children: children),
+  body: Builder(
+    builder: (context) => _outlinedFields(
+      context,
+      Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: Form(
+            key: form,
+            child: ListView(
+              padding: const EdgeInsets.all(20),
+              children: children,
+            ),
+          ),
+        ),
       ),
     ),
   ),
@@ -91,6 +102,7 @@ class _ForgotPasswordPageState extends State<_ForgotPasswordPage>
     ...progress,
     if (!requested) ...[
       const Text('Na email vašeg računa poslat ćemo kod za novu lozinku.'),
+      const SizedBox(height: 16),
       TextFormField(
         controller: login,
         maxLength: 254,
@@ -101,6 +113,7 @@ class _ForgotPasswordPageState extends State<_ForgotPasswordPage>
             ? 'Unesite korisničko ime ili email.'
             : null,
       ),
+      const SizedBox(height: 16),
       FilledButton(
         onPressed: busy ? null : () => submit(request),
         child: const Text('Pošalji kod'),
@@ -109,6 +122,7 @@ class _ForgotPasswordPageState extends State<_ForgotPasswordPage>
       Text(
         'Ako račun „${login.text.trim()}“ postoji, na njegov email stiže kod koji vrijedi 30 minuta.',
       ),
+      const SizedBox(height: 16),
       TextFormField(
         controller: code,
         maxLength: 20,
@@ -123,6 +137,7 @@ class _ForgotPasswordPageState extends State<_ForgotPasswordPage>
         'Ponovite novu lozinku',
         check: (text) => text == password.text ? null : 'Lozinke nisu iste.',
       ),
+      const SizedBox(height: 16),
       FilledButton(
         onPressed: busy ? null : () => submit(reset),
         child: const Text('Sačuvaj novu lozinku'),
@@ -193,6 +208,7 @@ class _ChangePasswordPageState extends State<_ChangePasswordPage>
           'Ponovite novu lozinku',
           check: (text) => text == password.text ? null : 'Lozinke nisu iste.',
         ),
+        const SizedBox(height: 16),
         FilledButton(
           onPressed: busy
               ? null

@@ -45,7 +45,7 @@ class _ReferencesState extends State<_References> {
       final result = await widget.api.all(widget.path);
       if (mounted) setState(() => entries = result);
     } catch (failure) {
-      if (mounted) setState(() => error = failure.toString());
+      if (mounted) setState(() => error = _problemText(failure));
     }
   }
 
@@ -206,23 +206,19 @@ class _AdminReferencesState extends State<_AdminReferences>
                 ),
             ],
           ),
+          const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
                 child: TextField(
                   controller: search,
                   maxLength: 80,
-                  decoration: const InputDecoration(
-                    labelText: 'Pretraži po nazivu',
-                    counterText: '',
+                  decoration: _searchBox(
+                    'Pretraži po nazivu',
+                    onSearch: busy ? null : () => run(() => load(1)),
                   ),
                   onSubmitted: (_) => run(() => load(1)),
                 ),
-              ),
-              const SizedBox(width: 12),
-              OutlinedButton(
-                onPressed: busy ? null : () => run(() => load(1)),
-                child: const Text('Pretraži'),
               ),
               const SizedBox(width: 12),
               FilledButton.icon(

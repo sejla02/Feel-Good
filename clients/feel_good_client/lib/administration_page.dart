@@ -55,7 +55,7 @@ mixin _Running<T extends StatefulWidget> on State<T> {
     try {
       await action();
     } catch (failure) {
-      if (mounted) error = failure.toString();
+      if (mounted) error = _problemText(failure);
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -472,7 +472,6 @@ class _AdminRatingsState extends State<_AdminRatings> with _Running {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Moderacija ocjena')),
-    backgroundColor: const Color(0xfff5f6f8),
     body: Padding(
       padding: const EdgeInsets.all(24),
       child: Column(
@@ -481,16 +480,13 @@ class _AdminRatingsState extends State<_AdminRatings> with _Running {
           TextField(
             controller: search,
             maxLength: 120,
-            decoration: InputDecoration(
-              labelText: 'Sadržaj ili član',
-              suffixIcon: IconButton(
-                tooltip: 'Pretraži',
-                icon: const Icon(Icons.search),
-                onPressed: busy ? null : () => run(() => load(1)),
-              ),
+            decoration: _searchBox(
+              'Sadržaj ili član',
+              onSearch: busy ? null : () => run(() => load(1)),
             ),
             onSubmitted: (_) => run(() => load(1)),
           ),
+          const SizedBox(height: 6),
           Wrap(
             spacing: 16,
             children: [
@@ -662,7 +658,6 @@ class _AdminSettingsState extends State<_AdminSettings> with _Running {
     final titles = Theme.of(context).textTheme;
     return Scaffold(
       appBar: AppBar(title: const Text('Postavke platforme')),
-      backgroundColor: const Color(0xfff5f6f8),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720),
@@ -792,7 +787,6 @@ class _AccountHistoryPageState extends State<_AccountHistoryPage>
           '${widget.account['firstName']} ${widget.account['lastName']}',
         ),
       ),
-      backgroundColor: const Color(0xfff5f6f8),
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [

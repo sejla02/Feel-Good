@@ -12,7 +12,7 @@ const _consultations = '/api/consultations';
 String _slotTime(String raw) {
   final local = DateTime.parse(raw).toLocal();
   final time = TimeOfDay.fromDateTime(local);
-  return '${_dateKey(local)} · ${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
+  return '${_showDay(local)} · ${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
 }
 
 class _ConsultationsPage extends StatefulWidget {
@@ -66,7 +66,7 @@ class _ConsultationsPageState extends State<_ConsultationsPage> {
     try {
       await operation();
     } catch (failure) {
-      if (mounted) error = failure.toString();
+      if (mounted) error = _problemText(failure);
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -205,7 +205,7 @@ class _ConsultationsPageState extends State<_ConsultationsPage> {
       title: Text(widget.trainer ? 'Feel Good · Trener' : 'Konsultacije'),
       actions: [
         if (widget.onLogout != null) ...[
-          _NoticesChip(api: widget.api),
+          _NoticesButton(api: widget.api),
           IconButton(
             tooltip: 'Promijeni lozinku',
             icon: const Icon(Icons.lock_outline),
@@ -245,21 +245,17 @@ class _ConsultationsPageState extends State<_ConsultationsPage> {
                 ),
             ],
           ),
+          const SizedBox(height: 14),
           TextField(
             controller: search,
             maxLength: 120,
-            decoration: InputDecoration(
-              labelText: bookings && staff
-                  ? 'Trener ili član'
-                  : 'Pretraži po treneru',
-              suffixIcon: IconButton(
-                tooltip: 'Pretraži',
-                onPressed: busy ? null : () => run(() => load(1)),
-                icon: const Icon(Icons.search),
-              ),
+            decoration: _searchBox(
+              bookings && staff ? 'Trener ili član' : 'Pretraži po treneru',
+              onSearch: busy ? null : () => run(() => load(1)),
             ),
             onSubmitted: (_) => run(() => load(1)),
           ),
+          const SizedBox(height: 10),
           if (bookings && staff)
             Wrap(
               spacing: 12,
@@ -292,7 +288,7 @@ class _ConsultationsPageState extends State<_ConsultationsPage> {
                 TextButton.icon(
                   icon: const Icon(Icons.calendar_today),
                   label: Text(
-                    day == null ? 'Datum termina (UTC)' : _dateKey(day!),
+                    day == null ? 'Datum termina (UTC)' : _showDay(day!),
                   ),
                   onPressed: busy
                       ? null
@@ -412,14 +408,23 @@ class _ConsultationsPageState extends State<_ConsultationsPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              staff
-                  ? "${item['member']} · ${slot['trainer']}"
-                  : slot['trainer'] as String,
-              style: const TextStyle(fontWeight: FontWeight.bold),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    staff
+                        ? "${item['member']} · ${slot['trainer']}"
+                        : slot['trainer'] as String,
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                _StatusBadge.booking(current),
+              ],
             ),
             Text(
-              "${_slotTime(slot['startsAt'] as String)} · ${_bookingStatuses[current - 1]}",
+              _slotTime(slot['startsAt'] as String),
+              style: const TextStyle(color: _muted),
             ),
             if (item['reason'] case final String reason) Text(reason),
             Wrap(
@@ -515,7 +520,7 @@ class _SlotFormState extends State<_SlotForm> {
           ),
         TextButton.icon(
           icon: const Icon(Icons.calendar_today),
-          label: Text(date == null ? 'Datum' : _dateKey(date!)),
+          label: Text(date == null ? 'Datum' : _showDay(date!)),
           onPressed: () async {
             final now = DateTime.now();
             final value = await showDatePicker(

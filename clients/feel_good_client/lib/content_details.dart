@@ -74,23 +74,26 @@ Widget _choice(
       required && value == null ? 'Odaberite jednu opciju.' : null,
 );
 
-Widget _catalogFilters(_CatalogState state) {
+Widget _catalogFilters(_CatalogState state, {bool singleRow = false}) {
   Widget filter(String key, String all, List<(int, String)> options) =>
-      DropdownButton<int>(
-        value: options.any((option) => option.$1 == state.filters[key])
-            ? state.filters[key]
-            : 0,
-        items: [
-          DropdownMenuItem(value: 0, child: Text(all)),
-          for (final (id, name) in options)
-            DropdownMenuItem(value: id, child: Text(name)),
-        ],
-        onChanged: state.busy
-            ? null
-            : (value) => state.attempt(() async {
-                state.filters[key] = value!;
-                await state.load(1);
-              }),
+      _filterBox(
+        DropdownButton<int>(
+          isDense: true,
+          value: options.any((option) => option.$1 == state.filters[key])
+              ? state.filters[key]
+              : 0,
+          items: [
+            DropdownMenuItem(value: 0, child: Text(all)),
+            for (final (id, name) in options)
+              DropdownMenuItem(value: id, child: Text(name)),
+          ],
+          onChanged: state.busy
+              ? null
+              : (value) => state.attempt(() async {
+                  state.filters[key] = value!;
+                  await state.load(1);
+                }),
+        ),
       );
   Widget references(String key, String all, String path) => _References(
     // Load again when the administrator returns from editing the entries.
@@ -102,21 +105,36 @@ Widget _catalogFilters(_CatalogState state) {
         (entry['id'] as int, entry['name'] as String),
     ]),
   );
-  return Wrap(
-    spacing: 12,
-    children: [
-      if (state.nutrition)
-        references('dietTypeId', 'Sve vrste ishrane', _dietTypesPath)
-      else ...[
-        references('typeId', 'Sve vrste', _workoutTypesPath),
-        filter('difficulty', 'Svi nivoi', [
-          for (final (index, name) in _difficulties.indexed) (index + 1, name),
-        ]),
-      ],
-      references('goalId', 'Svi ciljevi', _goalsPath),
+  final choices = [
+    if (state.nutrition)
+      references('dietTypeId', 'Sve vrste ishrane', _dietTypesPath)
+    else ...[
+      references('typeId', 'Sve vrste', _workoutTypesPath),
+      filter('difficulty', 'Svi nivoi', [
+        for (final (index, name) in _difficulties.indexed) (index + 1, name),
+      ]),
     ],
-  );
+    references('goalId', 'Svi ciljevi', _goalsPath),
+  ];
+  return singleRow
+      ? SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(spacing: 8, children: choices),
+        )
+      : Wrap(spacing: 12, runSpacing: 8, children: choices);
 }
+
+Widget _filterBox(DropdownButton<int> filter) => DecoratedBox(
+  decoration: BoxDecoration(
+    color: Colors.white,
+    border: Border.all(color: const Color(0xffc9cfda)),
+    borderRadius: BorderRadius.circular(10),
+  ),
+  child: Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+    child: DropdownButtonHideUnderline(child: filter),
+  ),
+);
 
 class _MealFields {
   _MealFields([Json? meal])

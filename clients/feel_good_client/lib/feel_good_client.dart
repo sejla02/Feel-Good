@@ -27,8 +27,11 @@ part 'notices_page.dart';
 part 'passwords_page.dart';
 part 'reports_page.dart';
 part 'messages_page.dart';
+part 'mobile_shell.dart';
 part 'recommendations_page.dart';
 part 'reference_page.dart';
+part 'sign_in_view.dart';
+part 'theme.dart';
 
 const _roles = {
   'Admin': 'Administrator',
@@ -207,6 +210,7 @@ class _FeelGoodAppState extends State<FeelGoodApp> with WidgetsBindingObserver {
       locale: const Locale('bs'),
       supportedLocales: const [Locale('bs')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      theme: _feelGoodTheme(),
       home: home,
     );
   }
@@ -253,17 +257,19 @@ class _CatalogState extends State<_Catalog> {
   String? role;
   bool nutrition = false;
 
-  /// Members start with their overview instead of the catalog.
-  bool home = false;
+  /// The open part of the mobile application.
+  _Tab tab = _Tab.workouts;
   int? nutritionTotal;
   final filters = <String, int>{};
   String get catalogRoute =>
       nutrition ? '/api/nutrition-plans' : '/api/workouts';
 
   void selectCatalog(bool plans) {
+    // The session has ended, so only show the sign-in screen.
+    if (api.token == null) return setState(() {});
     attempt(() async {
       nutrition = plans;
-      home = false;
+      tab = plans ? _Tab.nutrition : _Tab.workouts;
       showDashboard = false;
       items = [];
       total = 0;
@@ -274,13 +280,66 @@ class _CatalogState extends State<_Catalog> {
     });
   }
 
+  Future<void> signOut() => attempt(() async {
+    closeSections();
+    if (api.token != null) await api.send('POST', '/api/auth/logout');
+    api.token = null;
+    items = [];
+    search.clear();
+    catalogTotal = null;
+    publishedTotal = null;
+  });
+
+  void selectTab(_Tab next) {
+    if (next == _Tab.workouts || next == _Tab.nutrition) {
+      selectCatalog(next == _Tab.nutrition);
+    } else {
+      setState(() {
+        tab = next;
+        error = null;
+      });
+    }
+  }
+
+  /// Holds the administration pages, next to the menu.
+  final adminNavigator = GlobalKey<NavigatorState>();
+
+  /// The administration page opened from the menu, or null for the overview
+  /// and the catalogs.
+  String? section;
+  int _sectionsOpened = 0;
+
+  void closeSections() {
+    adminNavigator.currentState?.popUntil((route) => route.isFirst);
+    _sectionsOpened++;
+    section = null;
+  }
+
+  Future<void> openSection(String name, Widget content) async {
+    closeSections();
+    // The session ended on the previous page, so show the sign-in screen.
+    if (api.token == null) return setState(() {});
+    final opened = _sectionsOpened;
+    setState(() => section = name);
+    await adminNavigator.currentState!.push(
+      _SectionRoute(builder: (_) => content),
+    );
+    if (!mounted || opened != _sectionsOpened) return;
+    section = null;
+    refreshSession();
+  }
+
   /// Changes when the numbers on the dashboard may be out of date.
   int statsVersion = 0;
 
   void refreshSession() => setState(() => statsVersion++);
 
-  void selectDashboard(bool selected) =>
-      setState(() => showDashboard = selected);
+  void selectDashboard() {
+    closeSections();
+    showDashboard = true;
+    refreshSession();
+  }
+
   bool busy = false;
   String? error;
 
@@ -293,10 +352,7 @@ class _CatalogState extends State<_Catalog> {
     try {
       await action();
     } catch (problem) {
-      if (mounted)
-        error = problem is http.ClientException || problem is TimeoutException
-            ? 'Server nije dostupan. Provjerite da li je Feel Good API pokrenut.'
-            : problem.toString();
+      if (mounted) error = _problemText(problem);
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -344,7 +400,8 @@ class _CatalogState extends State<_Catalog> {
     }
     showDashboard = true;
     nutrition = false;
-    home = !widget.admin && role == 'Member';
+    section = null;
+    tab = role == 'Member' ? _Tab.home : _Tab.workouts;
     search.clear();
     filters.clear();
     if (!widget.admin || role == 'Admin') await load(1);
@@ -476,7 +533,8 @@ class _CatalogState extends State<_Catalog> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.admin && api.token != null && role == 'Trainer') {
+    if (api.token == null) return _SignInView(this);
+    if (widget.admin && role == 'Trainer') {
       return _ConsultationsPage(
         api: api,
         admin: false,
@@ -487,288 +545,8 @@ class _CatalogState extends State<_Catalog> {
         }),
       );
     }
-    if (widget.admin && api.token != null) return _adminPanel(this, context);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.admin ? 'Feel Good Admin' : 'Feel Good'),
-        actions: [
-          if (api.token != null)
-            TextButton(
-              onPressed: busy
-                  ? null
-                  : () => attempt(() async {
-                      await api.send('POST', '/api/auth/logout');
-                      api.token = null;
-                      items = [];
-                    }),
-              child: const Text('Odjava'),
-            ),
-        ],
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (busy) const LinearProgressIndicator(),
-            if (error != null)
-              Text(
-                error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            if (api.token == null) ...[
-              TextField(
-                controller: username,
-                decoration: const InputDecoration(labelText: 'Korisničko ime'),
-              ),
-              TextField(
-                controller: password,
-                obscureText: true,
-                decoration: const InputDecoration(labelText: 'Lozinka'),
-              ),
-              FilledButton(
-                onPressed: busy ? null : () => attempt(signIn),
-                child: const Text('Prijavi se'),
-              ),
-              TextButton(
-                onPressed: busy
-                    ? null
-                    : () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => _ForgotPasswordPage(
-                            api: api,
-                            login: username.text.trim(),
-                          ),
-                        ),
-                      ),
-                child: const Text('Zaboravljena lozinka?'),
-              ),
-              if (!widget.admin)
-                TextButton(
-                  onPressed: busy
-                      ? null
-                      : () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) =>
-                                _AccountPage(api: api, registration: true),
-                          ),
-                        ),
-                  child: const Text('Kreiraj račun'),
-                ),
-            ] else ...[
-              Wrap(
-                spacing: 12,
-                children: [
-                  if (role == 'Member')
-                    ChoiceChip(
-                      label: const Text('Početna'),
-                      selected: home,
-                      onSelected: busy
-                          ? null
-                          : (_) => setState(() => home = true),
-                    ),
-                  ChoiceChip(
-                    label: const Text('Treninzi'),
-                    selected: !home && !nutrition,
-                    onSelected: busy ? null : (_) => selectCatalog(false),
-                  ),
-                  ChoiceChip(
-                    label: const Text('Ishrana'),
-                    selected: !home && nutrition,
-                    onSelected: busy ? null : (_) => selectCatalog(true),
-                  ),
-                  if (role == 'Member')
-                    ActionChip(
-                      avatar: const Icon(Icons.star_outline, size: 18),
-                      label: const Text('Preporuke'),
-                      onPressed: busy
-                          ? null
-                          : () async {
-                              await Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) =>
-                                      _RecommendationsPage(api: api),
-                                ),
-                              );
-                              if (mounted) refreshSession();
-                            },
-                    ),
-                  ActionChip(
-                    avatar: const Icon(Icons.person_outline, size: 18),
-                    label: const Text('Profil'),
-                    onPressed: busy
-                        ? null
-                        : () async {
-                            await Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => _AccountPage(api: api),
-                              ),
-                            );
-                            if (mounted) setState(() {});
-                          },
-                  ),
-                  _NoticesChip(
-                    api: api,
-                    enabled: !busy,
-                    onClosed: refreshSession,
-                  ),
-                  ActionChip(
-                    avatar: const Icon(Icons.event_available, size: 18),
-                    label: const Text('Konsultacije'),
-                    onPressed: busy
-                        ? null
-                        : () async {
-                            await Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => _ConsultationsPage(
-                                  api: api,
-                                  admin: role == 'Admin',
-                                  trainer: role == 'Trainer',
-                                ),
-                              ),
-                            );
-                            if (mounted) refreshSession();
-                          },
-                  ),
-                  if (role == 'Member')
-                    ActionChip(
-                      avatar: const Icon(Icons.workspace_premium, size: 18),
-                      label: const Text('Članarina'),
-                      onPressed: busy ? null : openMembership,
-                    ),
-                  if (role == 'Member')
-                    ActionChip(
-                      avatar: const Icon(Icons.directions_run, size: 18),
-                      label: const Text('Aktivnost'),
-                      onPressed: busy
-                          ? null
-                          : () => openAndReload(_ActivityPage(api: api)),
-                    ),
-                  if (role == 'Member')
-                    ActionChip(
-                      avatar: const Icon(Icons.insights, size: 18),
-                      label: const Text('Napredak'),
-                      onPressed: busy
-                          ? null
-                          : () async {
-                              await Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => _ProgressPage(api: api),
-                                ),
-                              );
-                              if (mounted) refreshSession();
-                            },
-                    ),
-                ],
-              ),
-              if (home)
-                Expanded(
-                  child: _HomeOverview(
-                    api: api,
-                    version: statsVersion,
-                    open: openAndReload,
-                  ),
-                )
-              else ...[
-                TextField(
-                  controller: search,
-                  maxLength: 120,
-                  decoration: InputDecoration(
-                    labelText: nutrition
-                        ? 'Pretraži planove ishrane'
-                        : 'Pretraži treninge',
-                  ),
-                  onSubmitted: (_) => attempt(() => load(1)),
-                ),
-                _catalogFilters(this),
-                FilledButton(
-                  onPressed: busy ? null : () => attempt(() => load(1)),
-                  child: const Text('Pretraži'),
-                ),
-                if (widget.admin)
-                  OutlinedButton(
-                    onPressed: busy ? null : () => edit(),
-                    child: const Text('Novi trening'),
-                  ),
-                Expanded(
-                  child: ListView(
-                    children: [
-                      if (items.isEmpty && !busy)
-                        ListTile(
-                          title: Text(
-                            nutrition
-                                ? 'Nema planova ishrane.'
-                                : 'Nema treninga.',
-                          ),
-                        ),
-                      for (final item in items)
-                        ListTile(
-                          leading: _ContentImage(
-                            api: api,
-                            nutrition: nutrition,
-                            id: item['id'] as int,
-                            version: item['imageUpdatedAt'] as String?,
-                          ),
-                          title: Text(item['name'] as String),
-                          subtitle: Text(
-                            "${_contentSummary(item, nutrition)}${item['published'] == false ? ' · Nacrt' : ''}${nutrition ? '\n${_contentStats(item)}' : ''}",
-                          ),
-                          onTap: busy
-                              ? null
-                              : () => attempt(
-                                  () => showWorkout(item['id'] as int),
-                                ),
-                          trailing: widget.admin
-                              ? Wrap(
-                                  children: [
-                                    IconButton(
-                                      tooltip: 'Uredi',
-                                      onPressed: busy ? null : () => edit(item),
-                                      icon: const Icon(Icons.edit),
-                                    ),
-                                    IconButton(
-                                      tooltip: 'Povuci objavu',
-                                      onPressed:
-                                          busy || item['published'] == false
-                                          ? null
-                                          : () => archive(item),
-                                      icon: const Icon(Icons.archive),
-                                    ),
-                                  ],
-                                )
-                              : null,
-                        ),
-                    ],
-                  ),
-                ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    TextButton(
-                      onPressed: busy || page == 1
-                          ? null
-                          : () => attempt(() => load(page - 1)),
-                      child: const Text('Prethodna'),
-                    ),
-                    Text(
-                      nutrition
-                          ? 'Stranica $page · $total planova'
-                          : 'Stranica $page · $total treninga',
-                    ),
-                    TextButton(
-                      onPressed: busy || page * 20 >= total
-                          ? null
-                          : () => attempt(() => load(page + 1)),
-                      child: const Text('Sljedeća'),
-                    ),
-                  ],
-                ),
-              ],
-            ],
-          ],
-        ),
-      ),
-    );
+    if (widget.admin) return _adminPanel(this, context);
+    return _mobileShell(this, context);
   }
 }
 
@@ -834,7 +612,7 @@ class _WorkoutEditorState extends State<_WorkoutEditor> {
       final chosen = await _pickPicture(960);
       if (chosen != null && mounted) setState(() => picture = chosen);
     } catch (failure) {
-      if (mounted) setState(() => pictureError = failure.toString());
+      if (mounted) setState(() => pictureError = _problemText(failure));
     }
   }
 

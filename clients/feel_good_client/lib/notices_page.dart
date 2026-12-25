@@ -3,17 +3,17 @@ part of 'feel_good_client.dart';
 const _noticeKinds = ['Sve', 'Konsultacije', 'Uplate', 'Novi sadržaj'];
 
 /// Opens the notices and shows how many are unread, checked every half minute.
-class _NoticesChip extends StatefulWidget {
-  const _NoticesChip({required this.api, this.enabled = true, this.onClosed});
+class _NoticesButton extends StatefulWidget {
+  const _NoticesButton({required this.api, this.enabled = true, this.onClosed});
   final Api api;
   final bool enabled;
   final VoidCallback? onClosed;
 
   @override
-  State<_NoticesChip> createState() => _NoticesChipState();
+  State<_NoticesButton> createState() => _NoticesButtonState();
 }
 
-class _NoticesChipState extends State<_NoticesChip> {
+class _NoticesButtonState extends State<_NoticesButton> {
   late final Timer poll;
   int unread = 0;
 
@@ -56,9 +56,9 @@ class _NoticesChipState extends State<_NoticesChip> {
   Widget build(BuildContext context) => Badge.count(
     count: unread,
     isLabelVisible: unread > 0,
-    child: ActionChip(
-      avatar: const Icon(Icons.notifications_outlined, size: 18),
-      label: const Text('Obavijesti'),
+    child: IconButton(
+      tooltip: 'Obavijesti',
+      icon: const Icon(Icons.notifications_outlined),
       onPressed: widget.enabled ? open : null,
     ),
   );
@@ -112,7 +112,7 @@ class _NoticesPageState extends State<_NoticesPage> {
       await operation();
       error = null;
     } catch (failure) {
-      error = failure.toString();
+      error = _problemText(failure);
     } finally {
       if (mounted) setState(() => busy = false);
     }

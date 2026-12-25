@@ -58,7 +58,7 @@ class _AccountPageState extends State<_AccountPage> {
     try {
       await action();
     } catch (failure) {
-      if (mounted) error = failure.toString();
+      if (mounted) error = _problemText(failure);
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -128,19 +128,22 @@ class _AccountPageState extends State<_AccountPage> {
     bool readOnly = false,
     bool obscure = false,
     String? Function(String)? check,
-  }) => TextFormField(
-    controller: controller,
-    readOnly: readOnly,
-    obscureText: obscure,
-    maxLength: readOnly ? null : limit,
-    decoration: InputDecoration(labelText: label),
-    validator: readOnly
-        ? null
-        : (text) {
-            final value = text ?? '';
-            if (value.trim().isEmpty) return 'Unesite ${label.toLowerCase()}.';
-            return check?.call(value);
-          },
+  }) => _spaced(
+    TextFormField(
+      controller: controller,
+      readOnly: readOnly,
+      obscureText: obscure,
+      maxLength: readOnly ? null : limit,
+      decoration: InputDecoration(labelText: label),
+      validator: readOnly
+          ? null
+          : (text) {
+              final value = text ?? '';
+              if (value.trim().isEmpty)
+                return 'Unesite ${label.toLowerCase()}.';
+              return check?.call(value);
+            },
+    ),
   );
 
   Widget measure(
@@ -148,19 +151,24 @@ class _AccountPageState extends State<_AccountPage> {
     String label,
     int min,
     int max,
-  ) => TextFormField(
-    controller: controller,
-    decoration: InputDecoration(labelText: label),
-    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-    validator: (text) {
-      if ((text ?? '').trim().isEmpty) {
-        return controller == height && weight.text.trim().isNotEmpty
-            ? 'Unesite visinu uz težinu.'
-            : null;
-      }
-      return _checkDecimal(text, min, max);
-    },
+  ) => _spaced(
+    TextFormField(
+      controller: controller,
+      decoration: InputDecoration(labelText: label),
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      validator: (text) {
+        if ((text ?? '').trim().isEmpty) {
+          return controller == height && weight.text.trim().isNotEmpty
+              ? 'Unesite visinu uz težinu.'
+              : null;
+        }
+        return _checkDecimal(text, min, max);
+      },
+    ),
   );
+
+  Widget _spaced(Widget child) =>
+      Padding(padding: const EdgeInsets.only(top: 12), child: child);
 
   @override
   void dispose() {
@@ -186,133 +194,146 @@ class _AccountPageState extends State<_AccountPage> {
     body: Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
-        child: Form(
-          key: form,
-          child: ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              if (busy) const LinearProgressIndicator(),
-              if (error case final message?)
-                Text(
-                  message,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              if (loaded) ...[
-                if (!widget.registration) ...[
-                  Center(
-                    child: CircleAvatar(
-                      radius: 44,
-                      foregroundImage: photo == null
-                          ? null
-                          : MemoryImage(photo!),
-                      child: const Icon(Icons.person_outline, size: 40),
+        child: _outlinedFields(
+          context,
+          Form(
+            key: form,
+            child: ListView(
+              padding: const EdgeInsets.all(20),
+              children: [
+                if (busy) const LinearProgressIndicator(),
+                if (error case final message?)
+                  Text(
+                    message,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
                     ),
                   ),
-                  Wrap(
-                    alignment: WrapAlignment.center,
-                    children: [
-                      TextButton.icon(
-                        icon: const Icon(Icons.photo_outlined),
-                        label: const Text('Odaberi sliku'),
-                        onPressed: busy ? null : choosePhoto,
+                if (loaded) ...[
+                  if (!widget.registration) ...[
+                    Center(
+                      child: CircleAvatar(
+                        radius: 44,
+                        foregroundImage: photo == null
+                            ? null
+                            : MemoryImage(photo!),
+                        child: const Icon(Icons.person_outline, size: 40),
                       ),
-                      if (photo != null)
+                    ),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      children: [
                         TextButton.icon(
-                          icon: const Icon(Icons.delete_outline),
-                          label: const Text('Ukloni sliku'),
-                          onPressed: busy ? null : removePhoto,
+                          icon: const Icon(Icons.photo_outlined),
+                          label: const Text('Odaberi sliku'),
+                          onPressed: busy ? null : choosePhoto,
                         ),
-                    ],
-                  ),
-                ],
-                field(
-                  username,
-                  'Korisničko ime',
-                  32,
-                  readOnly: !widget.registration,
-                  check: (text) =>
-                      RegExp(r'^[a-zA-Z0-9_.-]{3,32}$').hasMatch(text.trim())
-                      ? null
-                      : 'Unesite 3–32 slova, broja ili znakova . _ -',
-                ),
-                field(
-                  email,
-                  'Email',
-                  254,
-                  readOnly: !widget.registration,
-                  check: (text) =>
-                      RegExp(
-                        r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
-                      ).hasMatch(text.trim())
-                      ? null
-                      : 'Unesite valjanu email adresu.',
-                ),
-                field(first, 'Ime', 80),
-                field(last, 'Prezime', 80),
-                if (widget.registration)
+                        if (photo != null)
+                          TextButton.icon(
+                            icon: const Icon(Icons.delete_outline),
+                            label: const Text('Ukloni sliku'),
+                            onPressed: busy ? null : removePhoto,
+                          ),
+                      ],
+                    ),
+                  ],
                   field(
-                    password,
-                    'Lozinka',
-                    128,
-                    obscure: true,
-                    check: (text) => text.length >= 12
+                    username,
+                    'Korisničko ime',
+                    32,
+                    readOnly: !widget.registration,
+                    check: (text) =>
+                        RegExp(r'^[a-zA-Z0-9_.-]{3,32}$').hasMatch(text.trim())
                         ? null
-                        : 'Unesite najmanje 12 znakova.',
+                        : 'Unesite 3–32 slova, broja ili znakova . _ -',
                   ),
-                TextButton.icon(
-                  icon: const Icon(Icons.calendar_today),
-                  label: Text(
-                    birth == null ? 'Datum rođenja' : _dateKey(birth!),
+                  field(
+                    email,
+                    'Email',
+                    254,
+                    readOnly: !widget.registration,
+                    check: (text) =>
+                        RegExp(
+                          r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
+                        ).hasMatch(text.trim())
+                        ? null
+                        : 'Unesite valjanu email adresu.',
                   ),
-                  onPressed: busy
-                      ? null
-                      : () async {
-                          final choice = await showDatePicker(
-                            context: context,
-                            initialDate: birth ?? DateTime(2000),
-                            firstDate: DateTime(1900),
-                            lastDate: DateTime.now(),
-                          );
-                          if (choice != null && mounted)
-                            setState(() => birth = choice);
-                        },
-                ),
-                _referenceChoice(
-                  widget.api,
-                  widget.registration ? '/api/auth/register/goals' : _goalsPath,
-                  'Cilj',
-                  goal,
-                  busy ? null : (value) => goal = value,
-                ),
-                _choice(
-                  'Spol',
-                  _sexes,
-                  sex,
-                  busy ? null : (value) => sex = value,
-                ),
-                measure(height, 'Visina (cm)', 50, 250),
-                if (widget.registration)
-                  measure(weight, 'Težina (kg)', 10, 500),
-                const SizedBox(height: 16),
-                FilledButton(
-                  onPressed: busy ? null : save,
-                  child: Text(widget.registration ? 'Registruj se' : 'Sačuvaj'),
-                ),
-                if (!widget.registration)
+                  field(first, 'Ime', 80),
+                  field(last, 'Prezime', 80),
+                  if (widget.registration)
+                    field(
+                      password,
+                      'Lozinka',
+                      128,
+                      obscure: true,
+                      check: (text) => text.length >= 12
+                          ? null
+                          : 'Unesite najmanje 12 znakova.',
+                    ),
                   TextButton.icon(
-                    icon: const Icon(Icons.lock_outline),
-                    label: const Text('Promijeni lozinku'),
+                    icon: const Icon(Icons.calendar_today),
+                    label: Text(
+                      birth == null ? 'Datum rođenja' : _showDay(birth!),
+                    ),
                     onPressed: busy
                         ? null
-                        : () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) =>
-                                  _ChangePasswordPage(api: widget.api),
-                            ),
-                          ),
+                        : () async {
+                            final choice = await showDatePicker(
+                              context: context,
+                              initialDate: birth ?? DateTime(2000),
+                              firstDate: DateTime(1900),
+                              lastDate: DateTime.now(),
+                            );
+                            if (choice != null && mounted)
+                              setState(() => birth = choice);
+                          },
                   ),
+                  _spaced(
+                    _referenceChoice(
+                      widget.api,
+                      widget.registration
+                          ? '/api/auth/register/goals'
+                          : _goalsPath,
+                      'Cilj',
+                      goal,
+                      busy ? null : (value) => goal = value,
+                    ),
+                  ),
+                  _spaced(
+                    _choice(
+                      'Spol',
+                      _sexes,
+                      sex,
+                      busy ? null : (value) => sex = value,
+                    ),
+                  ),
+                  measure(height, 'Visina (cm)', 50, 250),
+                  if (widget.registration)
+                    measure(weight, 'Težina (kg)', 10, 500),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    onPressed: busy ? null : save,
+                    child: Text(
+                      widget.registration ? 'Registruj se' : 'Sačuvaj',
+                    ),
+                  ),
+                  if (!widget.registration)
+                    TextButton.icon(
+                      icon: const Icon(Icons.lock_outline),
+                      label: const Text('Promijeni lozinku'),
+                      onPressed: busy
+                          ? null
+                          : () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) =>
+                                    _ChangePasswordPage(api: widget.api),
+                              ),
+                            ),
+                    ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -351,7 +372,7 @@ class _AdminAccountsState extends State<_AdminAccounts> {
     try {
       await action();
     } catch (failure) {
-      if (mounted) error = failure.toString();
+      if (mounted) error = _problemText(failure);
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -459,7 +480,6 @@ class _AdminAccountsState extends State<_AdminAccounts> {
         ),
       ],
     ),
-    backgroundColor: const Color(0xfff5f6f8),
     body: Padding(
       padding: const EdgeInsets.all(24),
       child: Column(
@@ -467,16 +487,13 @@ class _AdminAccountsState extends State<_AdminAccounts> {
           TextField(
             controller: search,
             maxLength: 120,
-            decoration: InputDecoration(
-              labelText: 'Ime, korisničko ime ili email',
-              suffixIcon: IconButton(
-                tooltip: 'Pretraži',
-                icon: const Icon(Icons.search),
-                onPressed: busy ? null : () => run(() => load(1)),
-              ),
+            decoration: _searchBox(
+              'Ime, korisničko ime ili email',
+              onSearch: busy ? null : () => run(() => load(1)),
             ),
             onSubmitted: (_) => run(() => load(1)),
           ),
+          const SizedBox(height: 10),
           if (busy) const LinearProgressIndicator(),
           if (error case final message?)
             Text(
@@ -491,11 +508,21 @@ class _AdminAccountsState extends State<_AdminAccounts> {
                 for (final account in accounts)
                   Card(
                     child: ListTile(
-                      title: Text(
-                        "${account['firstName']} ${account['lastName']}",
+                      title: Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              "${account['firstName']} ${account['lastName']}",
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          account['active'] == true
+                              ? const _StatusBadge('Aktivan', _Tone.good)
+                              : const _StatusBadge('Neaktivan', _Tone.neutral),
+                        ],
                       ),
                       subtitle: Text(
-                        "${account['email']} · ${_roles[account['role']]}${account['specialty'] == null ? '' : ' (${account['specialty']})'} · ${account['active'] == true ? 'Aktivan' : 'Neaktivan'}",
+                        "${account['email']} · ${_roles[account['role']]}${account['specialty'] == null ? '' : ' (${account['specialty']})'}",
                       ),
                       trailing: Wrap(
                         children: [
