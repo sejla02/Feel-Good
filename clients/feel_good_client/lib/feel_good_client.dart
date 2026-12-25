@@ -208,9 +208,6 @@ class _FeelGoodAppState extends State<FeelGoodApp> with WidgetsBindingObserver {
       supportedLocales: const [Locale('bs')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       home: home,
-      onGenerateInitialRoutes: (_) => [
-        MaterialPageRoute<void>(builder: (_) => home),
-      ],
     );
   }
 }
