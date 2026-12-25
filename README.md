@@ -39,7 +39,9 @@ only the backend.
 
 ## Start on any system
 
-1. Copy `.env.example` to `.env`. Fill `POSTGRES_PASSWORD` (letters and digits),
+1. For evaluation, extract `.env-tajne.zip` in this folder with the password sent
+   on DLWMS (use 7-Zip or WinRAR; the built-in Windows extractor cannot open it)
+   and check that the file is named `.env`. Otherwise copy `.env.example` to `.env` and fill `POSTGRES_PASSWORD` (letters and digits),
    `JWT_KEY` (at least 32 characters) and the three `DEMO_..._PASSWORD` values.
    The rest can stay as it is. When you change `API_PORT`, use the same port in
    `API_BASE_URL` below.
@@ -49,7 +51,7 @@ only the backend.
 
 ~~~sh
 cd desktop/feel_good_desktop
-flutter run -d windows --dart-define=API_BASE_URL=http://127.0.0.1:5080
+flutter run -d windows --dart-define=API_BASE_URL=http://localhost:5080
 
 cd mobile/feel_good_mobile
 flutter run --dart-define=API_BASE_URL=http://10.0.2.2:5080
@@ -65,12 +67,13 @@ cd mobile/feel_good_mobile
 flutter build apk --release --dart-define=API_BASE_URL=http://10.0.2.2:5080
 
 cd desktop/feel_good_desktop
-flutter build windows --release --dart-define=API_BASE_URL=http://127.0.0.1:5080
+flutter build windows --release --dart-define=API_BASE_URL=http://localhost:5080
 ~~~
 
 The APK is in `build/app/outputs/flutter-apk`, the Windows app in
-`build/windows/x64/runner/Release`. A Windows build needs a Windows computer; on
-macOS use `flutter build macos`. The release APK allows plain HTTP only to
+`build/windows/x64/runner/Release`. A Windows build needs a Windows computer; without
+one, run the **Windows app** workflow under Actions on GitHub and download its
+`windows-release` result. On macOS use `flutter build macos`. The release APK allows plain HTTP only to
 the emulator's own computer, so any other server needs HTTPS. It is signed with
 the debug key, which is enough for evaluation but not for Google Play.
 
@@ -181,11 +184,11 @@ and never touch your own data:
 
 ## Submission
 
-1. Pack `.env` into a password-protected ZIP and commit only the ZIP. The
-   command asks for the password:
+1. Pack `.env` into a password-protected ZIP (AES-256) and commit only the ZIP.
+   The command asks for the password:
 
    ~~~sh
-   zip -e .env-tajne.zip .env
+   bsdtar -a -cf .env-tajne.zip --options zip:encryption=aes256 .env
    ~~~
 
 2. Build the release APK and the Windows app as described above. Put the APK and
@@ -197,4 +200,4 @@ and never touch your own data:
 ## Known limits
 
 - Notices appear only while the app is open; there are no push notifications.
-- The Windows app has not been built yet.
+- The Windows build is only checked to start; it was not tested further on Windows.
