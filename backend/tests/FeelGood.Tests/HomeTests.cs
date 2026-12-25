@@ -78,6 +78,7 @@ public sealed class HomeTests(ApiFixture fixture)
             Assert.Equal(accounts, await db.Accounts.CountAsync());
             Assert.Equal(10, accounts);
             Assert.Equal(0, await db.Payments.CountAsync());
+            Assert.Equal(await db.Workouts.CountAsync() + await db.NutritionPlans.CountAsync(), await db.ContentImages.CountAsync());
 
             // The same trainer is never in two places at once.
             var slots = await db.ConsultationSlots.AsNoTracking().OrderBy(x => x.TrainerId).ThenBy(x => x.StartsAt).ToListAsync();

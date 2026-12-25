@@ -193,11 +193,21 @@ class _NoticesPageState extends State<_NoticesPage> {
                 for (final item in notices)
                   Card(
                     child: ListTile(
-                      leading: Icon(
-                        item['readAt'] == null
-                            ? Icons.mark_email_unread_outlined
-                            : Icons.drafts_outlined,
-                      ),
+                      leading: item['contentId'] == null
+                          ? Icon(
+                              item['readAt'] == null
+                                  ? Icons.mark_email_unread_outlined
+                                  : Icons.drafts_outlined,
+                            )
+                          : Badge(
+                              isLabelVisible: item['readAt'] == null,
+                              child: _ContentImage(
+                                api: widget.api,
+                                nutrition: item['contentKind'] == 2,
+                                id: item['contentId'] as int,
+                                version: item['imageUpdatedAt'] as String?,
+                              ),
+                            ),
                       title: Text(item['title'] as String),
                       subtitle: Text(
                         "${item['body']}\n${_slotTime(item['at'] as String)}",

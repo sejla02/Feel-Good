@@ -4,8 +4,8 @@ using FeelGood.Domain;
 namespace FeelGood.Application;
 
 public sealed record WorkoutDto(int Id, string Name, string Description, int DurationMinutes,
-    WorkoutType Type, WorkoutDifficulty Difficulty, FitnessGoal? Goal, int? Calories,
-    bool Premium, bool Published, DateTime CreatedAt, int Enrolled, double? Rating)
+    int TypeId, string Type, WorkoutDifficulty Difficulty, int? GoalId, string? Goal, int? Calories,
+    bool Premium, bool Published, DateTime CreatedAt, int Enrolled, double? Rating, DateTime? ImageUpdatedAt)
 {
     /// <summary>Premium content shown to a member without a membership; the details are left out.</summary>
     public bool Locked { get; init; }
@@ -16,13 +16,13 @@ public sealed record WorkoutInput(
     [Required, StringLength(4000)] string Description,
     [Range(1, 1440)] int DurationMinutes,
     bool Published,
-    [EnumDataType(typeof(WorkoutType))] WorkoutType Type = WorkoutType.Other,
+    [Range(1, int.MaxValue)] int TypeId = WorkoutType.Other,
     [EnumDataType(typeof(WorkoutDifficulty))] WorkoutDifficulty Difficulty = WorkoutDifficulty.Beginner,
-    [EnumDataType(typeof(FitnessGoal))] FitnessGoal? Goal = null,
+    int? GoalId = null,
     [Range(1, 5000)] int? Calories = null,
     bool Premium = false);
-public sealed record WorkoutFilter(string? Search = null, WorkoutType? Type = null,
-    WorkoutDifficulty? Difficulty = null, FitnessGoal? Goal = null);
+public sealed record WorkoutFilter(string? Search = null, int? TypeId = null,
+    WorkoutDifficulty? Difficulty = null, int? GoalId = null);
 public sealed record PublishInput(bool Published);
 public sealed record Page<T>(IReadOnlyList<T> Items, int Total, int Number, int Size);
 

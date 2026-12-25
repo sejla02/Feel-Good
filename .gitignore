@@ -30,6 +30,8 @@ key.properties
 *.apk
 *.aab
 *.zip
+# The password-protected copy of .env that the course requires
+!.env-tajne.zip
 
 # Local dependencies and tools
 .packages/

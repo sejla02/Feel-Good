@@ -12,6 +12,7 @@ upisanih članova služe samo kao mali dodatak i kao zamjena kada o članu nema 
 | Prikupljanje podataka iz baze | `backend/src/FeelGood.Infrastructure/RecommendationStore.cs` |
 | API (`/api/me/recommendations`) | `backend/src/FeelGood.API/Controllers/RecommendationsController.cs` |
 | Prikaz u mobilnoj aplikaciji | `clients/feel_good_client/lib/recommendations_page.dart` i `home_page.dart` |
+| Vrste i ciljevi iz šifarnika | `backend/src/FeelGood.Infrastructure/ReferenceStore.cs` |
 | Testovi | `backend/tests/FeelGood.Tests/RecommendationTests.cs` |
 
 ## Kako radi
@@ -29,7 +30,7 @@ upisanih članova služe samo kao mali dodatak i kao zamjena kada o članu nema 
 | Cilj | 3 | Cilj iz profila jednak je cilju sadržaja. |
 | Aktivnosti | 2 | Udio iste vrste među treninzima iz posljednjih 90 dana i programima koje član prati ili je završio. |
 | Vlastite ocjene | 1,5 | Prosjek članovih ocjena za druge sadržaje iste vrste. Ocjena 5 dodaje, a ocjena 1 oduzima bodove. |
-| BMI | 1,5 | Računa se iz posljednje težine, samo za punoljetne članove. Kod BMI 25 i više prednost imaju mršavljenje, kardio i mobilnost. Ispod 18,5 prednost imaju snaga i kaloričniji planovi, a mršavljenje gubi bodove. |
+| BMI | 1,5 | Računa se iz posljednje težine, samo za punoljetne članove. Kod BMI 25 i više prednost imaju ciljevi i vrste označeni „Preporuči uz povišen BMI“ (početno mršavljenje, kardio i mobilnost). Ispod 18,5 prednost imaju oni označeni „Preporuči uz nizak BMI“ (početno mišićna masa i snaga) i kaloričniji planovi, a mršavljenje gubi bodove. |
 | Nivo iskustva | 1 | Do 9 zabilježenih treninga početni, do 39 srednji, preko toga napredni. |
 | Popularnost | 0,5 | 70 % prosječna ocjena, 30 % broj upisanih. Nekoliko glasova malo mijenja rezultat. |
 
@@ -43,7 +44,8 @@ Tada vidi najbolje ocijenjen i najpraćeniji sadržaj, uz obrazloženje
 
 Administrator u **Postavkama** uključuje i isključuje preporuke, određuje broj
 preporuka i mijenja najveći broj bodova za svaki signal. Vrijednost 0 isključuje
-signal. Ocjene sakrivene u **Ocjenama** ne ulaze u prosjek.
+signal. U **Šifarnicima** dodaje vrste i ciljeve i određuje kako utiču na preporuke
+prema BMI-ju, bez izmjene koda. Vrsta „Ostalo“ ne ulazi u poređenje. Ocjene sakrivene u **Ocjenama** ne ulaze u prosjek.
 
 ## Primjer
 

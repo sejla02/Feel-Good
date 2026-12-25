@@ -23,7 +23,8 @@ public sealed class WorkoutLog
     public required string AccountId { get; init; }
     public int? WorkoutId { get; init; }
     public required string Name { get; init; }
-    public WorkoutType Type { get; init; }
+    public int TypeId { get; init; }
+    public WorkoutType Type { get; init; } = null!;
     public DateOnly Day { get; init; }
     public int DurationMinutes { get; init; }
     public int? Calories { get; init; }

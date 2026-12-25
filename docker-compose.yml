@@ -2,13 +2,13 @@ services:
   database:
     image: postgres:16
     environment:
-      POSTGRES_DB: "210211"
-      POSTGRES_USER: feelgood
+      POSTGRES_DB: ${POSTGRES_DB:-210211}
+      POSTGRES_USER: ${POSTGRES_USER:-feelgood}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
     volumes:
       - database:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "feelgood", "-d", "210211"]
+      test: ["CMD", "pg_isready", "-U", "${POSTGRES_USER:-feelgood}", "-d", "${POSTGRES_DB:-210211}"]
       interval: 4s
       timeout: 3s
       retries: 15
@@ -17,9 +17,9 @@ services:
       context: backend
       dockerfile: src/FeelGood.API/Dockerfile
     ports:
-      - "127.0.0.1:5080:8080"
+      - "127.0.0.1:${API_PORT:-5080}:8080"
     environment:
-      DATABASE_CONNECTION: "Host=database;Database=210211;Username=feelgood;Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}"
+      DATABASE_CONNECTION: "Host=${POSTGRES_HOST:-database};Port=${POSTGRES_PORT:-5432};Database=${POSTGRES_DB:-210211};Username=${POSTGRES_USER:-feelgood};Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}"
       JWT_KEY: ${JWT_KEY:?Set JWT_KEY}
       DEMO_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:?Set DEMO_ADMIN_PASSWORD}
       DEMO_MEMBER_PASSWORD: ${DEMO_MEMBER_PASSWORD:?Set DEMO_MEMBER_PASSWORD}
@@ -29,7 +29,7 @@ services:
       # Stripe test keys only; payments stay switched off while these are empty.
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
-      RABBITMQ_URL: "amqp://feelgood:${RABBITMQ_PASSWORD:-feelgood}@rabbitmq:5672"
+      RABBITMQ_URL: "amqp://${RABBITMQ_USER:-feelgood}:${RABBITMQ_PASSWORD:-feelgood}@${RABBITMQ_HOST:-rabbitmq}:${RABBITMQ_PORT:-5672}"
     depends_on:
       database:
         condition: service_healthy
@@ -38,7 +38,7 @@ services:
     image: rabbitmq:4
     hostname: rabbitmq
     environment:
-      RABBITMQ_DEFAULT_USER: feelgood
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-feelgood}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-feelgood}
     volumes:
       - rabbitmq:/var/lib/rabbitmq
@@ -47,7 +47,7 @@ services:
       context: backend
       dockerfile: src/FeelGood.Worker/Dockerfile
     environment:
-      RABBITMQ_URL: "amqp://feelgood:${RABBITMQ_PASSWORD:-feelgood}@rabbitmq:5672"
+      RABBITMQ_URL: "amqp://${RABBITMQ_USER:-feelgood}:${RABBITMQ_PASSWORD:-feelgood}@${RABBITMQ_HOST:-rabbitmq}:${RABBITMQ_PORT:-5672}"
       # Without SMTP settings the emails arrive in the local test mailbox below.
       SMTP_HOST: ${SMTP_HOST:-mailbox}
       SMTP_PORT: ${SMTP_PORT:-1025}
@@ -61,7 +61,7 @@ services:
   mailbox:
     image: axllent/mailpit:v1.35
     ports:
-      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:${MAILBOX_PORT:-8025}:8025"
   # Run with: docker compose --profile test run --rm --build tests
   test-database:
     image: postgres:16

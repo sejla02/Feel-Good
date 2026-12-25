@@ -18,7 +18,7 @@ public sealed class ActivityTests(ApiFixture fixture)
 
     private static async Task<int> Content(HttpClient admin, int kind) => await Id(kind == 1
         ? await admin.PostAsJsonAsync("/api/workouts",
-            new { name = "Aktivnost", description = "Opis", durationMinutes = 30, published = true, type = 2 })
+            new { name = "Aktivnost", description = "Opis", durationMinutes = 30, published = true, typeId = 2 })
         : await admin.PostAsJsonAsync("/api/nutrition-plans",
             new { name = "Aktivnost", description = "Opis", durationDays = 7, dailyCalories = 2000, mealSchedule = "Obroci", published = true }));
 
@@ -89,14 +89,14 @@ public sealed class ActivityTests(ApiFixture fixture)
         async Task<int> Log(object data) => await Id(await member.PostAsJsonAsync(Route + "/logs", data));
         var first = await Log(new { workoutId = content, name = "ignorisano", day = "2026-07-13", durationMinutes = 30, calories = 200 });
         await Log(new { name = "Šetnja", day = "2026-07-19", durationMinutes = 45 });
-        await Log(new { name = "Trčanje", type = 2, day = "2026-07-12", durationMinutes = 20, calories = 150 });
+        await Log(new { name = "Trčanje", typeId = 2, day = "2026-07-12", durationMinutes = 20, calories = 150 });
         await Log(new { name = "Prošli mjesec", day = "2026-06-30", durationMinutes = 99 });
         await admin.PutAsJsonAsync($"/api/workouts/{content}",
-            new { name = "Promijenjeno", description = "Opis", durationMinutes = 90, published = true, type = 5 });
+            new { name = "Promijenjeno", description = "Opis", durationMinutes = 90, published = true, typeId = 5 });
 
         var logs = (await member.GetFromJsonAsync<JsonElement>(Route + "/logs")).GetProperty("items").EnumerateArray().ToArray();
         Assert.Equal(["Šetnja", "Aktivnost", "Trčanje", "Prošli mjesec"], logs.Select(x => x.GetProperty("name").GetString()));
-        Assert.Equal(2, logs[1].GetProperty("type").GetInt32());
+        Assert.Equal(2, logs[1].GetProperty("typeId").GetInt32());
 
         var summary = await member.GetFromJsonAsync<JsonElement>(Route + "/summary?day=2026-07-15");
         Assert.Equal(3, summary.GetProperty("monthWorkouts").GetInt32());
@@ -120,7 +120,7 @@ public sealed class ActivityTests(ApiFixture fixture)
             new { name = "X", day = future, durationMinutes = 30 },
             new { name = "X", day = Today, durationMinutes = 0 },
             new { name = "X", day = Today, durationMinutes = 30, calories = 0 },
-            new { name = "X", day = Today, durationMinutes = 30, type = 9 }
+            new { name = "X", day = Today, durationMinutes = 30, typeId = 9 }
         })
             Assert.Equal(HttpStatusCode.BadRequest, (await member.PostAsJsonAsync(Route + "/logs", data)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await (await fixture.Trainer()).GetAsync(Route + "/logs")).StatusCode);

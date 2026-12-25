@@ -181,11 +181,11 @@ public sealed class AdministrationTests(ApiFixture fixture)
         var response = await admin.PostAsJsonAsync("/api/admin/accounts", new
         {
             username, email = username + "@example.com", firstName = "Novi", lastName = "Trener", password = "Lozinka-Test-123",
-            role = "Trainer", specialty = 2
+            role = "Trainer", specialtyId = 2
         });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var account = await response.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal(2, account.GetProperty("specialty").GetInt32());
+        Assert.Equal(2, account.GetProperty("specialtyId").GetInt32());
         return (await ApiFixture.SignIn(fixture.Api, username, "Lozinka-Test-123"), account.GetProperty("id").GetString()!);
     }
 
@@ -196,11 +196,11 @@ public sealed class AdministrationTests(ApiFixture fixture)
         var (trainer, id) = await NewTrainer(admin);
         var (_, taken) = await fixture.NewMember();
         var url = "/api/admin/accounts/" + id;
-        object Edit(string email) => new { email, firstName = "Ana", lastName = "Test", specialty = 3 };
+        object Edit(string email) => new { email, firstName = "Ana", lastName = "Test", specialtyId = 3 };
         Assert.Equal(HttpStatusCode.Conflict, (await admin.PutAsJsonAsync(url, Edit(taken + "@example.com"))).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await admin.PutAsJsonAsync(url, Edit(id + "@example.com"))).StatusCode);
         var profile = await Json(trainer, "/api/me/profile");
-        Assert.Equal(("Ana", 3), (profile.GetProperty("firstName").GetString(), profile.GetProperty("specialty").GetInt32()));
+        Assert.Equal(("Ana", 3), (profile.GetProperty("firstName").GetString(), profile.GetProperty("specialtyId").GetInt32()));
 
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync("/api/admin/accounts/Admin", Edit("x@example.com"))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync("/api/admin/accounts", new
@@ -213,10 +213,10 @@ public sealed class AdministrationTests(ApiFixture fixture)
     public async Task Deleting_a_member_removes_personal_data_and_keeps_the_records()
     {
         var admin = await fixture.Admin();
-        var (member, username) = await fixture.NewMember(new { goal = 1, heightCm = 170, weightKg = 70 });
+        var (member, username) = await fixture.NewMember(new { goalId = 1, heightCm = 170, weightKg = 70 });
         var id = await Me(member);
         var url = "/api/admin/accounts/" + id;
-        await member.PostAsJsonAsync("/api/me/activity/logs", new { name = "Trčanje", type = 2, day = DateTime.UtcNow.ToString("yyyy-MM-dd"), durationMinutes = 20 });
+        await member.PostAsJsonAsync("/api/me/activity/logs", new { name = "Trčanje", typeId = 2, day = DateTime.UtcNow.ToString("yyyy-MM-dd"), durationMinutes = 20 });
         await member.PutAsJsonAsync("/api/me/recommendations/ratings/1/1", new { score = 4 });
         var slot = await Slot(admin, "Trainer", 60);
         await Id(await member.PostAsJsonAsync("/api/consultations/bookings", new { slotId = slot }));
@@ -241,7 +241,7 @@ public sealed class AdministrationTests(ApiFixture fixture)
         {
             var account = await db.Accounts.SingleAsync(x => x.Id == id);
             Assert.DoesNotContain(username, account.Username + account.Email);
-            Assert.Equal((null, null, null, ""), (account.BirthDate, account.HeightCm, account.Goal, account.PasswordHash));
+            Assert.Equal((null, null, null, ""), (account.BirthDate, account.HeightCm, account.GoalId, account.PasswordHash));
             Assert.False(await db.ProgressEntries.AnyAsync(x => x.OwnerId == id) || await db.WorkoutLogs.AnyAsync(x => x.AccountId == id) ||
                 await db.MemberNotices.AnyAsync(x => x.OwnerId == id) || await db.AccountSessions.AnyAsync(x => x.AccountId == id));
             Assert.True(await db.Payments.AnyAsync(x => x.AccountId == id) && await db.ContentRatings.AnyAsync(x => x.AccountId == id));

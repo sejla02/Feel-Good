@@ -15,7 +15,7 @@ namespace FeelGood.Tests;
 public sealed class FakeGateway : IPaymentGateway
 {
     public const string WebhookSecret = "whsec_test_only";
-    private readonly StripeGateway real = new(null, WebhookSecret);
+    private readonly StripeGateway real = new(null, WebhookSecret, new HttpClient());
     private readonly ConcurrentDictionary<string, Checkout> sessions = new();
     public ConcurrentBag<string> RefundKeys { get; } = [];
     /// <summary>Failures by payment intent.</summary>
@@ -272,12 +272,14 @@ public sealed class PaymentTests(ApiFixture fixture)
         }
     }
 
+    private static StripeGateway Gateway(HttpMessageHandler answer) => new("sk_test_x", null, new HttpClient(answer));
+
     [Fact]
     public async Task Stripe_requests_and_answers_are_translated()
     {
         const string open = """{"id":"cs_1","object":"checkout.session","url":"https://pay.test","status":"open","payment_status":"unpaid"}""";
         var create = new StripeAnswer(HttpStatusCode.OK, open);
-        var checkout = await new StripeGateway("sk_test_x", null, create)
+        var checkout = await Gateway(create)
             .Create(new(7, "Premium", 39.90m, "BAM", "http://localhost/return"), default);
         Assert.Equal(new Checkout("cs_1", "https://pay.test", CheckoutState.Open, null), checkout);
         Assert.Equal("/v1/checkout/sessions", create.Path);
@@ -286,18 +288,18 @@ public sealed class PaymentTests(ApiFixture fixture)
             Assert.Contains(part, create.Form);
 
         var paid = new StripeAnswer(HttpStatusCode.OK, open.Replace("unpaid", "paid").Replace("}", ",\"payment_intent\":\"pi_1\"}"));
-        var found = await new StripeGateway("sk_test_x", null, paid).Get("cs_1", default);
+        var found = await Gateway(paid).Get("cs_1", default);
         Assert.Equal((CheckoutState.Paid, "pi_1"), (found.State, found.PaymentIntentId));
 
         async Task<GatewayError> Fails(HttpStatusCode status, string json) => await Assert.ThrowsAsync<GatewayError>(() =>
-            new StripeGateway("sk_test_x", null, new StripeAnswer(status, json)).Refund("pi_1", "key", default));
+            Gateway(new StripeAnswer(status, json)).Refund("pi_1", "key", default));
         const string error = """{"error":{"type":"invalid_request_error","message":"No"}}""";
         Assert.True((await Fails(HttpStatusCode.BadRequest, error)).Declined);
         Assert.False((await Fails(HttpStatusCode.InternalServerError, error)).Declined);
         Assert.True((await Fails(HttpStatusCode.OK, """{"id":"re_1","object":"refund","status":"failed"}""")).Declined);
 
         var refund = new StripeAnswer(HttpStatusCode.OK, """{"id":"re_1","object":"refund","status":"succeeded"}""");
-        Assert.Equal("re_1", await new StripeGateway("sk_test_x", null, refund).Refund("pi_1", "key", default));
+        Assert.Equal("re_1", await Gateway(refund).Refund("pi_1", "key", default));
         Assert.Equal(("key", "payment_intent=pi_1"), (refund.Key, refund.Form));
     }
 
@@ -305,9 +307,9 @@ public sealed class PaymentTests(ApiFixture fixture)
     public void Live_keys_are_refused()
     {
         foreach (var key in new[] { "sk_live_example", "rk_live_example", "rkcs_live_example", "pk_test_example" })
-            Assert.Throws<InvalidOperationException>(() => new StripeGateway(key, null));
-        Assert.False(new StripeGateway("", null).Enabled);
-        Assert.True(new StripeGateway("sk_test_example", null).Enabled);
-        Assert.True(new StripeGateway("rkcs_test_example", null).Enabled);
+            Assert.Throws<InvalidOperationException>(() => new StripeGateway(key, null, new HttpClient()));
+        Assert.False(new StripeGateway("", null, new HttpClient()).Enabled);
+        Assert.True(new StripeGateway("sk_test_example", null, new HttpClient()).Enabled);
+        Assert.True(new StripeGateway("rkcs_test_example", null, new HttpClient()).Enabled);
     }
 }

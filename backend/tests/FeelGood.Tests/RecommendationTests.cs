@@ -9,13 +9,16 @@ namespace FeelGood.Tests;
 public sealed class RecommenderTests
 {
     private static readonly MemberSignals Nobody =
-        new("", null, null, 0, new Dictionary<WorkoutType, int>(), new Dictionary<DietType, int>());
+        new("", null, null, 0, new Dictionary<int, int>(), new Dictionary<int, int>());
+    private static readonly Choice Cardio = new(2, "Kardio", BmiEffect.LoseWeight), Hiit = new(3, "HIIT"), Yoga = new(5, "Joga"),
+        LoseWeight = new(1, "Smanjiti težinu", BmiEffect.LoseWeight), BuildMuscle = new(2, "Povećati mišićnu masu", BmiEffect.GainWeight),
+        KeepFit = new(3, "Održati kondiciju");
 
-    private static RecommendationContent Workout(int id, WorkoutType type = WorkoutType.Other, FitnessGoal? goal = null) =>
-        new(id, CatalogKind.Workout, "W" + id, "W" + id, false, false, goal, type, WorkoutDifficulty.Beginner, null, null, 0, null, null, 0);
+    private static RecommendationContent Workout(int id, Choice? type = null, Choice? goal = null) =>
+        new(id, CatalogKind.Workout, "W" + id, "W" + id, false, false, goal, type ?? new(WorkoutType.Other, "Ostalo"), WorkoutDifficulty.Beginner, null, null, 0, null, null, 0);
 
-    private static RecommendationContent Plan(int id, int calories, FitnessGoal? goal = null, DietType diet = DietType.Other) =>
-        new(id, CatalogKind.Nutrition, "P" + id, "P" + id, false, false, goal, null, null, diet, calories, 0, null, null, 0);
+    private static RecommendationContent Plan(int id, int calories, Choice? goal = null) =>
+        new(id, CatalogKind.Nutrition, "P" + id, "P" + id, false, false, goal, null, null, new(DietType.Other, "Ostalo"), calories, 0, null, null, 0);
 
     private static int[] Ids(MemberSignals member, params RecommendationContent[] content) =>
         Recommender.Rank(member, content, 10).Select(x => x.Id).ToArray();
@@ -36,17 +39,17 @@ public sealed class RecommenderTests
     [Fact]
     public void Goal_activity_and_ratings_change_the_order_and_are_explained()
     {
-        var goal = Recommender.Rank(Nobody with { Goal = FitnessGoal.BuildMuscle },
-            [Workout(1, goal: FitnessGoal.KeepFit), Workout(2, goal: FitnessGoal.BuildMuscle)], 5);
+        var goal = Recommender.Rank(Nobody with { GoalId = BuildMuscle.Id },
+            [Workout(1, goal: KeepFit), Workout(2, goal: BuildMuscle)], 5);
         Assert.Equal(2, goal[0].Id);
         Assert.Equal("Odgovara vašem cilju: Povećati mišićnu masu.", goal[0].Reason);
 
-        var active = Nobody with { LoggedWorkouts = 4, WorkoutTypes = new Dictionary<WorkoutType, int> { [WorkoutType.Yoga] = 3, [WorkoutType.Cardio] = 1 } };
-        Assert.Equal([3, 2, 1], Ids(active, Workout(1, WorkoutType.Hiit), Workout(2, WorkoutType.Cardio), Workout(3, WorkoutType.Yoga)));
+        var active = Nobody with { LoggedWorkouts = 4, WorkoutTypes = new Dictionary<int, int> { [Yoga.Id] = 3, [Cardio.Id] = 1 } };
+        Assert.Equal([3, 2, 1], Ids(active, Workout(1, Hiit), Workout(2, Cardio), Workout(3, Yoga)));
 
-        var disliked = Workout(1, WorkoutType.Hiit) with { MyScore = 1 };
-        var liked = Workout(2, WorkoutType.Yoga) with { MyScore = 5 };
-        Assert.Equal([4, 2, 5, 3], Ids(Nobody, disliked, liked, Workout(3, WorkoutType.Hiit), Workout(4, WorkoutType.Yoga), Workout(5)));
+        var disliked = Workout(1, Hiit) with { MyScore = 1 };
+        var liked = Workout(2, Yoga) with { MyScore = 5 };
+        Assert.Equal([4, 2, 5, 3], Ids(Nobody, disliked, liked, Workout(3, Hiit), Workout(4, Yoga), Workout(5)));
         Assert.DoesNotContain(7, Ids(Nobody, Workout(6), Workout(7) with { Following = true }));
     }
 
@@ -65,11 +68,11 @@ public sealed class RecommenderTests
     [Fact]
     public void Underweight_member_is_not_offered_weight_loss()
     {
-        var member = Nobody with { Goal = FitnessGoal.LoseWeight, AdultBmi = 17 };
-        var ranked = Recommender.Rank(member, [Plan(1, 1500, FitnessGoal.LoseWeight), Plan(2, 2500), Plan(3, 2000)], 5);
+        var member = Nobody with { GoalId = LoseWeight.Id, AdultBmi = 17 };
+        var ranked = Recommender.Rank(member, [Plan(1, 1500, LoseWeight), Plan(2, 2500), Plan(3, 2000)], 5);
         Assert.Equal([2, 3, 1], ranked.Select(x => x.Id));
         Assert.DoesNotContain("cilju", ranked[2].Reason);
-        Assert.Equal([1, 3, 2], Ids(member with { AdultBmi = 28 }, Plan(1, 1500, FitnessGoal.LoseWeight), Plan(2, 2500), Plan(3, 2000)));
+        Assert.Equal([1, 3, 2], Ids(member with { AdultBmi = 28 }, Plan(1, 1500, LoseWeight), Plan(2, 2500), Plan(3, 2000)));
     }
 
     [Fact]
@@ -91,13 +94,13 @@ public sealed class RecommendationTests(ApiFixture fixture)
         var word = "zz" + string.Concat(Guid.NewGuid().ToString("N")[..12].Select(c => (char)('a' + c % 26)));
         async Task<int> Add(object data) =>
             (await (await admin.PostAsJsonAsync("/api/workouts", data)).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
-        var target = await Add(new { name = "Cilj", description = word, durationMinutes = 20, published = true, type = 5, goal = 1 });
+        var target = await Add(new { name = "Cilj", description = word, durationMinutes = 20, published = true, typeId = 5, goalId = 1 });
         var locked = await Add(new { name = "Zaključano", description = word, durationMinutes = 20, published = true, premium = true });
 
-        var (member, _) = await fixture.NewMember(new { goal = 1 });
+        var (member, _) = await fixture.NewMember(new { goalId = 1 });
         var today = DateTime.UtcNow.ToString("yyyy-MM-dd");
         await member.PostAsJsonAsync("/api/me/progress", new { day = today, metric = 3, value = 95, heightCm = 175 });
-        await member.PostAsJsonAsync("/api/me/activity/logs", new { name = "Joga", type = 5, day = today, durationMinutes = 20 });
+        await member.PostAsJsonAsync("/api/me/activity/logs", new { name = "Joga", typeId = 5, day = today, durationMinutes = 20 });
         Assert.Equal(HttpStatusCode.NoContent, (await member.PutAsJsonAsync("/api/me/recommendations/interests", new { interests = word })).StatusCode);
 
         async Task<JsonElement[]> Items() => (await member.GetFromJsonAsync<JsonElement>("/api/me/recommendations"))

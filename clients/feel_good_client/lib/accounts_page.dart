@@ -1,37 +1,6 @@
 part of 'feel_good_client.dart';
 
-const _goals = [
-  'Smanjiti težinu',
-  'Povećati mišićnu masu',
-  'Održati kondiciju',
-  'Unaprijediti zdravlje',
-];
 const _sexes = ['Ženski', 'Muški'];
-
-/// Shrinks a chosen picture so that phone photos fit the 2 MB server limit.
-Future<Uint8List> _profilePicture(Uint8List source) async {
-  final codec = await ui.instantiateImageCodecWithSize(
-    await ui.ImmutableBuffer.fromUint8List(source),
-    getTargetSize: (width, height) {
-      final longest = width > height ? width : height;
-      if (longest <= 512) return ui.TargetImageSize(width: width);
-      return width >= height
-          ? const ui.TargetImageSize(width: 512)
-          : const ui.TargetImageSize(height: 512);
-    },
-  );
-  try {
-    final image = (await codec.getNextFrame()).image;
-    try {
-      final data = await image.toByteData(format: ui.ImageByteFormat.png);
-      return data!.buffer.asUint8List();
-    } finally {
-      image.dispose();
-    }
-  } finally {
-    codec.dispose();
-  }
-}
 
 class _AccountPage extends StatefulWidget {
   const _AccountPage({required this.api, this.registration = false});
@@ -73,7 +42,7 @@ class _AccountPageState extends State<_AccountPage> {
         email.text = profile['email'] as String;
         username.text = profile['username'] as String;
         birth = DateTime.tryParse(profile['birthDate'] as String? ?? '');
-        goal = profile['goal'] as int?;
+        goal = profile['goalId'] as int?;
         sex = profile['sex'] as int?;
         height.text = profile['heightCm']?.toString() ?? '';
         loaded = true;
@@ -101,25 +70,8 @@ class _AccountPageState extends State<_AccountPage> {
   }
 
   Future<void> choosePhoto() => run(() async {
-    final file = await openFile(
-      acceptedTypeGroups: const [
-        XTypeGroup(
-          label: 'Slike',
-          extensions: ['jpg', 'jpeg', 'png'],
-          mimeTypes: ['image/jpeg', 'image/png'],
-          uniformTypeIdentifiers: ['public.jpeg', 'public.png'],
-        ),
-      ],
-    );
-    if (file == null) return;
-    final Uint8List picture;
-    try {
-      picture = await _profilePicture(await file.readAsBytes());
-    } catch (_) {
-      throw const ApiException(
-        'Sliku nije moguće otvoriti. Odaberite JPG ili PNG.',
-      );
-    }
+    final picture = await _pickPicture(512);
+    if (picture == null) return;
     await widget.api.upload('/api/me/photo', picture);
     if (mounted) photo = picture;
   });
@@ -140,7 +92,7 @@ class _AccountPageState extends State<_AccountPage> {
         'firstName': first.text.trim(),
         'lastName': last.text.trim(),
         'birthDate': birth == null ? null : _dateKey(birth!),
-        'goal': goal,
+        'goalId': goal,
         'sex': sex,
         'heightCm': _decimal(height.text),
       };
@@ -325,9 +277,10 @@ class _AccountPageState extends State<_AccountPage> {
                             setState(() => birth = choice);
                         },
                 ),
-                _choice(
+                _referenceChoice(
+                  widget.api,
+                  widget.registration ? '/api/auth/register/goals' : _goalsPath,
                   'Cilj',
-                  _goals,
                   goal,
                   busy ? null : (value) => goal = value,
                 ),
@@ -419,7 +372,7 @@ class _AdminAccountsState extends State<_AdminAccounts> {
   Future<void> edit([Json? account]) => run(() async {
     final data = await showDialog<Json>(
       context: context,
-      builder: (_) => _AccountForm(account: account),
+      builder: (_) => _AccountForm(api: widget.api, account: account),
     );
     if (data == null) return;
     await widget.api.send(
@@ -542,7 +495,7 @@ class _AdminAccountsState extends State<_AdminAccounts> {
                         "${account['firstName']} ${account['lastName']}",
                       ),
                       subtitle: Text(
-                        "${account['email']} · ${_roles[account['role']]}${account['specialty'] == null ? '' : ' (${_option(_specialties, account['specialty'])})'} · ${account['active'] == true ? 'Aktivan' : 'Neaktivan'}",
+                        "${account['email']} · ${_roles[account['role']]}${account['specialty'] == null ? '' : ' (${account['specialty']})'} · ${account['active'] == true ? 'Aktivan' : 'Neaktivan'}",
                       ),
                       trailing: Wrap(
                         children: [

@@ -28,7 +28,7 @@ public sealed class MessageStore(FeelGoodDb db)
             .Select(b => (BookingStatus?)b.Status).SingleOrDefaultAsync(ct);
         if (status is null) return null;
         if (status is BookingStatus.Rejected or BookingStatus.Cancelled)
-            throw new ConsultationConflict("Rezervacija je odbijena ili otkazana, pa slanje poruka više nije moguće.");
+            throw new BusinessException("Rezervacija je odbijena ili otkazana, pa slanje poruka više nije moguće.");
         var message = new ConsultationMessage { BookingId = bookingId, SenderId = owner, Body = body.Trim(), SentAt = DateTime.UtcNow };
         db.ConsultationMessages.Add(message);
         await db.SaveChangesAsync(ct);

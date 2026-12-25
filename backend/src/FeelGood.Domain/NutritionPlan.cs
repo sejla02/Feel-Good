@@ -1,7 +1,5 @@
 namespace FeelGood.Domain;
 
-public enum DietType { Balanced = 1, Mediterranean, Vegetarian, Vegan, Keto, HighProtein, Other }
-
 public sealed class NutritionPlan
 {
     public int Id { get; set; }
@@ -10,7 +8,9 @@ public sealed class NutritionPlan
     public int DurationDays { get; set; }
     public int DailyCalories { get; set; }
     public required string MealSchedule { get; set; }
-    public DietType DietType { get; set; }
+    public int DietTypeId { get; set; }
+    public DietType DietType { get; set; } = null!;
+    public int? GoalId { get; set; }
     public FitnessGoal? Goal { get; set; }
     public bool Premium { get; set; }
     public bool Published { get; set; }

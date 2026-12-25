@@ -1,3 +1,5 @@
+using FeelGood.Application;
+
 namespace FeelGood.API;
 
 /// <summary>Limits password guessing. Counts are kept in memory for one API instance.</summary>
@@ -12,8 +14,14 @@ public sealed class LoginLimiter(TimeProvider time)
 
     /// <summary>
     /// Counts an attempt before the password is checked, so parallel guesses cannot pass the limit.
-    /// Returns the remaining waiting time when the limit is reached, otherwise null.
     /// </summary>
+    public void Enter(string key, string problem)
+    {
+        if (Begin(key) is { } wait)
+            throw new TooManyAttemptsException($"{problem} Pokušajte ponovo za {Math.Ceiling(wait.TotalMinutes)} min.", wait);
+    }
+
+    /// <returns>The remaining waiting time when the limit is reached, otherwise null.</returns>
     public TimeSpan? Begin(string key)
     {
         lock (gate)

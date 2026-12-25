@@ -82,15 +82,21 @@ class _TextDialogState extends State<_TextDialog> {
 }
 
 class _MembershipPage extends StatefulWidget {
-  const _MembershipPage({required this.api});
+  const _MembershipPage({required this.api, this.returned = false});
 
   final Api api;
+
+  /// The member has just come back from the payment page.
+  final bool returned;
 
   @override
   State<_MembershipPage> createState() => _MembershipPageState();
 }
 
 class _MembershipPageState extends State<_MembershipPage> {
+  /// How many of these pages are open.
+  static int open = 0;
+
   Json? membership;
   List<Json> plans = [];
   List<Json> payments = [];
@@ -104,17 +110,25 @@ class _MembershipPageState extends State<_MembershipPage> {
   @override
   void initState() {
     super.initState();
+    open++;
     // The payment is made in the browser, so look for its result on return.
     lifecycle = AppLifecycleListener(
       onResume: () {
         if (waiting case final id?) _run(() => _check(id));
       },
     );
-    _run(() => _load(1));
+    _run(() async {
+      await _load(1);
+      final latest = payments.firstOrNull;
+      if (!widget.returned || latest == null) return;
+      if (latest['status'] == 1) waiting = latest['id'] as int;
+      await _check(latest['id'] as int);
+    });
   }
 
   @override
   void dispose() {
+    open--;
     lifecycle.dispose();
     super.dispose();
   }
@@ -135,16 +149,16 @@ class _MembershipPageState extends State<_MembershipPage> {
   }
 
   Future<void> _load(int nextPage) async {
-    final responses = await Future.wait([
+    final (current, offer, history) = await (
       widget.api.send('GET', '/api/me/membership'),
-      widget.api.send('GET', '/api/membership-plans'),
+      widget.api.all('/api/membership-plans'),
       widget.api.send('GET', '/api/me/payments?page=$nextPage'),
-    ]);
+    ).wait;
     if (!mounted) return;
-    membership = responses[0];
-    plans = (responses[1]['items'] as List).cast<Json>();
-    payments = (responses[2]['items'] as List).cast<Json>();
-    total = responses[2]['total'] as int;
+    membership = current;
+    plans = offer;
+    payments = (history['items'] as List).cast<Json>();
+    total = history['total'] as int;
     page = nextPage;
   }
 
@@ -380,14 +394,14 @@ class _AdminPaymentsState extends State<_AdminPayments> {
         if (status > 0) 'status': '$status',
       },
     ).query;
-    final responses = await Future.wait([
-      widget.api.send('GET', '/api/membership-plans'),
+    final (offer, history) = await (
+      widget.api.all('/api/membership-plans'),
       widget.api.send('GET', '/api/payments?$query'),
-    ]);
+    ).wait;
     if (!mounted) return;
-    plans = (responses[0]['items'] as List).cast<Json>();
-    payments = (responses[1]['items'] as List).cast<Json>();
-    total = responses[1]['total'] as int;
+    plans = offer;
+    payments = (history['items'] as List).cast<Json>();
+    total = history['total'] as int;
     page = nextPage;
   }
 

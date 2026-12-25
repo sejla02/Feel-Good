@@ -19,6 +19,7 @@ part 'progress_page.dart';
 part 'accounts_page.dart';
 part 'activity_page.dart';
 part 'content_details.dart';
+part 'content_image.dart';
 part 'home_page.dart';
 part 'membership_page.dart';
 part 'consultations_page.dart';
@@ -27,6 +28,7 @@ part 'passwords_page.dart';
 part 'reports_page.dart';
 part 'messages_page.dart';
 part 'recommendations_page.dart';
+part 'reference_page.dart';
 
 const _roles = {
   'Admin': 'Administrator',
@@ -57,6 +59,32 @@ class Api {
     return response.bodyBytes.isEmpty
         ? {}
         : jsonDecode(utf8.decode(response.bodyBytes)) as Json;
+  }
+
+  /// Reads every page of a list, for choices in forms.
+  Future<List<Json>> all(String path) async {
+    final items = <Json>[];
+    for (var page = 1; ; page++) {
+      final result = await send('GET', '$path?size=100&page=$page');
+      final rows = (result['items'] as List).cast<Json>();
+      items.addAll(rows);
+      if (rows.isEmpty || items.length >= (result['total'] as int))
+        return items;
+    }
+  }
+
+  final _pictures = <String, Future<Uint8List>>{};
+
+  /// Keeps recently shown pictures. A changed picture has a new [version].
+  Future<Uint8List> picture(String path, String version) {
+    final key = '$path?$version';
+    if (_pictures[key] case final known?) return known;
+    if (_pictures.length >= 80) _pictures.remove(_pictures.keys.first);
+    final loading = bytes(path);
+    _pictures[key] = loading;
+    // Try again the next time the picture is shown.
+    loading.then<void>((_) {}, onError: (_) => _pictures.remove(key));
+    return loading;
   }
 
   Future<Uint8List> bytes(String path) async =>
@@ -129,27 +157,92 @@ class Api {
   void close() => _http.close();
 }
 
-class FeelGoodApp extends StatelessWidget {
+class FeelGoodApp extends StatefulWidget {
   const FeelGoodApp({super.key, required this.admin});
   final bool admin;
+
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'Feel Good',
-    locale: const Locale('bs'),
-    supportedLocales: const [Locale('bs')],
-    localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    home: _Catalog(admin: admin),
+  State<FeelGoodApp> createState() => _FeelGoodAppState();
+}
+
+class _FeelGoodAppState extends State<FeelGoodApp> with WidgetsBindingObserver {
+  /// True after the payment page opened the app, until the result is shown.
+  late final paymentReturn = ValueNotifier(
+    _isPaymentLink(
+      Uri.tryParse(WidgetsBinding.instance.platformDispatcher.defaultRouteName),
+    ),
   );
+
+  static bool _isPaymentLink(Uri? link) =>
+      link?.scheme == 'feelgood' && link?.host == 'payment';
+
+  @override
+  void initState() {
+    super.initState();
+    // Registered before the navigator, which does not know this address.
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  Future<bool> didPushRouteInformation(
+    RouteInformation routeInformation,
+  ) async {
+    if (!_isPaymentLink(routeInformation.uri)) return false;
+    paymentReturn.value = true;
+    return true;
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    paymentReturn.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final home = _Catalog(admin: widget.admin, paymentReturn: paymentReturn);
+    return MaterialApp(
+      title: 'Feel Good',
+      locale: const Locale('bs'),
+      supportedLocales: const [Locale('bs')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      home: home,
+      onGenerateInitialRoutes: (_) => [
+        MaterialPageRoute<void>(builder: (_) => home),
+      ],
+    );
+  }
 }
 
 class _Catalog extends StatefulWidget {
-  const _Catalog({required this.admin});
+  const _Catalog({required this.admin, required this.paymentReturn});
   final bool admin;
+  final ValueNotifier<bool> paymentReturn;
   @override
   State<_Catalog> createState() => _CatalogState();
 }
 
 class _CatalogState extends State<_Catalog> {
+  @override
+  void initState() {
+    super.initState();
+    widget.paymentReturn.addListener(showPayment);
+  }
+
+  /// Opens the membership page after a payment. Waits for sign-in if needed.
+  void showPayment() {
+    if (!widget.paymentReturn.value || api.token == null) return;
+    widget.paymentReturn.value = false;
+    // An open membership page checks the payment itself.
+    if (role == 'Member' && _MembershipPageState.open == 0) {
+      openMembership(returned: true);
+    }
+  }
+
+  Future<void> openMembership({bool returned = false}) =>
+      openAndReload(_MembershipPage(api: api, returned: returned));
+
   final api = Api();
   final username = TextEditingController();
   final password = TextEditingController();
@@ -258,6 +351,7 @@ class _CatalogState extends State<_Catalog> {
     search.clear();
     filters.clear();
     if (!widget.admin || role == 'Admin') await load(1);
+    if (mounted) showPayment();
   }
 
   /// Opens a page whose changes can affect the list below it.
@@ -288,16 +382,32 @@ class _CatalogState extends State<_Catalog> {
   Future<void> edit([Json? item]) async {
     final input = await showDialog<Json>(
       context: context,
-      builder: (_) => _WorkoutEditor(item: item, nutrition: nutrition),
+      builder: (_) =>
+          _WorkoutEditor(api: api, item: item, nutrition: nutrition),
     );
     if (!mounted || input == null) return;
     await attempt(() async {
-      await api.send(
+      final picture = input.remove('picture') as Uint8List?;
+      final removePicture = input.remove('removePicture') == true;
+      final saved = await api.send(
         item == null ? 'POST' : 'PUT',
         item == null ? catalogRoute : '$catalogRoute/${item['id']}',
         input,
       );
-      await load(1);
+      final path = _contentImagePath(
+        nutrition,
+        (item?['id'] ?? saved['id']) as int,
+      );
+      try {
+        if (picture != null) {
+          await api.upload(path, picture);
+        } else if (removePicture) {
+          await api.send('DELETE', path);
+        }
+      } finally {
+        // The content itself is saved even when its picture is not.
+        await load(1);
+      }
     });
   }
 
@@ -359,6 +469,7 @@ class _CatalogState extends State<_Catalog> {
 
   @override
   void dispose() {
+    widget.paymentReturn.removeListener(showPayment);
     api.close();
     username.dispose();
     password.dispose();
@@ -526,9 +637,7 @@ class _CatalogState extends State<_Catalog> {
                     ActionChip(
                       avatar: const Icon(Icons.workspace_premium, size: 18),
                       label: const Text('Članarina'),
-                      onPressed: busy
-                          ? null
-                          : () => openAndReload(_MembershipPage(api: api)),
+                      onPressed: busy ? null : openMembership,
                     ),
                   if (role == 'Member')
                     ActionChip(
@@ -597,6 +706,12 @@ class _CatalogState extends State<_Catalog> {
                         ),
                       for (final item in items)
                         ListTile(
+                          leading: _ContentImage(
+                            api: api,
+                            nutrition: nutrition,
+                            id: item['id'] as int,
+                            version: item['imageUpdatedAt'] as String?,
+                          ),
                           title: Text(item['name'] as String),
                           subtitle: Text(
                             "${_contentSummary(item, nutrition)}${item['published'] == false ? ' · Nacrt' : ''}${nutrition ? '\n${_contentStats(item)}' : ''}",
@@ -661,7 +776,8 @@ class _CatalogState extends State<_Catalog> {
 }
 
 class _WorkoutEditor extends StatefulWidget {
-  const _WorkoutEditor({this.item, required this.nutrition});
+  const _WorkoutEditor({required this.api, this.item, required this.nutrition});
+  final Api api;
   final bool nutrition;
   final Json? item;
   @override
@@ -689,9 +805,13 @@ class _WorkoutEditorState extends State<_WorkoutEditor> {
   );
   late bool published = widget.item?['published'] as bool? ?? false;
   late bool premium = widget.item?['premium'] as bool? ?? false;
-  late int? type = widget.item?[widget.nutrition ? 'dietType' : 'type'] as int?;
+  late int? type =
+      widget.item?[widget.nutrition ? 'dietTypeId' : 'typeId'] as int?;
   late int? difficulty = widget.item?['difficulty'] as int?;
-  late int? goal = widget.item?['goal'] as int?;
+  late int? goal = widget.item?['goalId'] as int?;
+  Uint8List? picture;
+  bool removePicture = false;
+  String? pictureError;
   late final List<_MealFields> mealFields = [
     if (widget.nutrition)
       for (final meal in widget.item?['meals'] as List? ?? const [])
@@ -711,6 +831,68 @@ class _WorkoutEditorState extends State<_WorkoutEditor> {
     super.dispose();
   }
 
+  Future<void> choosePicture() async {
+    setState(() => pictureError = null);
+    try {
+      final chosen = await _pickPicture(960);
+      if (chosen != null && mounted) setState(() => picture = chosen);
+    } catch (failure) {
+      if (mounted) setState(() => pictureError = failure.toString());
+    }
+  }
+
+  Widget pictureField() {
+    final version = removePicture
+        ? null
+        : widget.item?['imageUpdatedAt'] as String?;
+    return Column(
+      children: [
+        if (picture case final chosen?)
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: Image.memory(
+              chosen,
+              width: 240,
+              height: 135,
+              fit: BoxFit.cover,
+            ),
+          )
+        else
+          _ContentImage(
+            api: widget.api,
+            nutrition: widget.nutrition,
+            id: widget.item?['id'] as int?,
+            version: version,
+            width: 240,
+            height: 135,
+          ),
+        Wrap(
+          children: [
+            TextButton.icon(
+              icon: const Icon(Icons.photo_outlined),
+              label: const Text('Odaberi sliku'),
+              onPressed: choosePicture,
+            ),
+            if (picture != null || version != null)
+              TextButton.icon(
+                icon: const Icon(Icons.delete_outline),
+                label: const Text('Ukloni sliku'),
+                onPressed: () => setState(() {
+                  removePicture = widget.item?['imageUpdatedAt'] != null;
+                  picture = null;
+                }),
+              ),
+          ],
+        ),
+        if (pictureError case final message?)
+          Text(
+            message,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: Text(
@@ -724,6 +906,7 @@ class _WorkoutEditorState extends State<_WorkoutEditor> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            pictureField(),
             TextFormField(
               controller: name,
               maxLength: 120,
@@ -755,9 +938,10 @@ class _WorkoutEditorState extends State<_WorkoutEditor> {
                     : null;
               },
             ),
-            _choice(
+            _referenceChoice(
+              widget.api,
+              widget.nutrition ? _dietTypesPath : _workoutTypesPath,
               widget.nutrition ? 'Vrsta ishrane' : 'Vrsta treninga',
-              widget.nutrition ? _dietTypes : _workoutTypes,
               type,
               (value) => type = value,
               required: true,
@@ -785,7 +969,13 @@ class _WorkoutEditorState extends State<_WorkoutEditor> {
                 },
               ),
             ],
-            _choice('Cilj', _goals, goal, (value) => goal = value),
+            _referenceChoice(
+              widget.api,
+              _goalsPath,
+              'Cilj',
+              goal,
+              (value) => goal = value,
+            ),
             if (widget.nutrition) ...[
               TextFormField(
                 controller: calories,
@@ -853,15 +1043,17 @@ class _WorkoutEditorState extends State<_WorkoutEditor> {
             (widget.nutrition ? 'durationDays' : 'durationMinutes'): int.parse(
               duration.text,
             ),
-            'goal': goal,
+            'goalId': goal,
+            'picture': ?picture,
+            'removePicture': removePicture,
             'premium': premium,
             if (widget.nutrition) ...{
-              'dietType': type,
+              'dietTypeId': type,
               'dailyCalories': int.parse(calories.text),
               'mealSchedule': meals.text.trim(),
               'meals': [for (final meal in mealFields) meal.toJson()],
             } else ...{
-              'type': type,
+              'typeId': type,
               'difficulty': difficulty,
               'calories': int.tryParse(calories.text.trim()),
             },

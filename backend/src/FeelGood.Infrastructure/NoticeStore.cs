@@ -4,7 +4,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FeelGood.Infrastructure;
 
-public sealed record NoticeDto(int Id, NoticeKind Kind, string Title, string Body, DateTime At, DateTime? ReadAt);
+public sealed record NoticeDto(int Id, NoticeKind Kind, string Title, string Body, DateTime At, DateTime? ReadAt,
+    CatalogKind? ContentKind, int? ContentId, DateTime? ImageUpdatedAt);
 
 public sealed class NoticeStore(FeelGoodDb db)
 {
@@ -16,7 +17,10 @@ public sealed class NoticeStore(FeelGoodDb db)
         var total = await query.CountAsync(ct);
         var items = await query.OrderByDescending(n => n.At).ThenByDescending(n => n.Id)
             .Skip((page - 1) * size).Take(size)
-            .Select(n => new NoticeDto(n.Id, n.Kind, n.Title, n.Body, n.At, n.ReadAt)).ToListAsync(ct);
+            .Select(n => new NoticeDto(n.Id, n.Kind, n.Title, n.Body, n.At, n.ReadAt,
+                n.WorkoutId != null ? CatalogKind.Workout : n.NutritionPlanId != null ? CatalogKind.Nutrition : null, n.WorkoutId ?? n.NutritionPlanId,
+                db.ContentImages.Where(i => i.WorkoutId == n.WorkoutId && i.NutritionPlanId == n.NutritionPlanId)
+                    .Select(i => (DateTime?)i.UpdatedAt).FirstOrDefault())).ToListAsync(ct);
         return new(items, total, page, size);
     }
 

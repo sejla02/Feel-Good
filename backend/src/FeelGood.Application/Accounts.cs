@@ -20,7 +20,7 @@ public sealed record RegisterInput(
     [Required, StringLength(80)] string LastName,
     [Required, StringLength(128, MinimumLength = 12)] string Password,
     DateOnly BirthDate,
-    [EnumDataType(typeof(FitnessGoal))] FitnessGoal? Goal = null,
+    int? GoalId = null,
     [EnumDataType(typeof(Sex))] Sex? Sex = null,
     [Range(50.0, 250.0)] decimal? HeightCm = null,
     [Range(10.0, 500.0)] decimal? WeightKg = null) : IValidatableObject
@@ -34,7 +34,7 @@ public sealed record RegisterInput(
 
 public sealed record ProfileInput([Required, StringLength(80)] string FirstName,
     [Required, StringLength(80)] string LastName, DateOnly? BirthDate,
-    [EnumDataType(typeof(FitnessGoal))] FitnessGoal? Goal = null,
+    int? GoalId = null,
     [EnumDataType(typeof(Sex))] Sex? Sex = null,
     [Range(50.0, 250.0)] decimal? HeightCm = null);
 
@@ -42,10 +42,10 @@ public sealed record ActivationInput(bool Active);
 
 public sealed record AccountDto(string Id, string Username, string Email,
     string FirstName, string LastName, DateOnly? BirthDate, string Role, bool Active,
-    FitnessGoal? Goal, Sex? Sex, decimal? HeightCm, TrainerSpecialty? Specialty,
+    int? GoalId, string? Goal, Sex? Sex, decimal? HeightCm, int? SpecialtyId, string? Specialty,
     DateTime CreatedAt, DateTime? LastActiveAt)
 {
     public static AccountDto From(Account x) =>
         new(x.Id, x.Username, x.Email, x.FirstName, x.LastName, x.BirthDate, x.Role, x.Active,
-            x.Goal, x.Sex, x.HeightCm, x.Specialty, x.CreatedAt, x.LastActiveAt);
+            x.GoalId, x.Goal?.Name, x.Sex, x.HeightCm, x.SpecialtyId, x.Specialty?.Name, x.CreatedAt, x.LastActiveAt);
 }

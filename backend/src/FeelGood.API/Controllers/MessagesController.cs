@@ -26,11 +26,7 @@ public sealed class MessagesController(MessageStore messages) : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Send(int bookingId, MessageInput input, CancellationToken ct)
     {
-        try
-        {
-            var result = await messages.Send(Owner, bookingId, input.Body, ct);
-            return result is null ? NotFound() : StatusCode(201, result);
-        }
-        catch (ConsultationConflict ex) { return Conflict(new ProblemDetails { Detail = ex.Message }); }
+        var result = await messages.Send(Owner, bookingId, input.Body, ct);
+        return result is null ? NotFound() : StatusCode(201, result);
     }
 }

@@ -35,12 +35,6 @@ public sealed record RefundDto(RefundStatus Status, string Reason, string? Note,
 public sealed record PaymentDto(int Id, string PlanName, decimal Amount, string Currency, int DurationDays,
     PaymentStatus Status, DateTime CreatedAt, DateTime? PaidAt, string Username, string MemberName, RefundDto? Refund);
 
-public sealed class PaymentProblem(string message, bool unavailable = false) : Exception(message)
-{
-    /// <summary>The payment service failed, rather than the request being wrong.</summary>
-    public bool Unavailable { get; } = unavailable;
-}
-
 public interface IMemberships
 {
     Task<bool> HasPremium(string owner, CancellationToken ct);

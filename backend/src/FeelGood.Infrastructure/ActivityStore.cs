@@ -9,7 +9,7 @@ namespace FeelGood.Infrastructure;
 public sealed class ActivityStore(FeelGoodDb db, IMemberships memberships) : IActivity
 {
     private static readonly Expression<Func<WorkoutLog, WorkoutLogDto>> ProjectLog =
-        x => new(x.Id, x.WorkoutId, x.Name, x.Type, x.Day, x.DurationMinutes, x.Calories);
+        x => new(x.Id, x.WorkoutId, x.Name, x.TypeId, x.Type.Name, x.Day, x.DurationMinutes, x.Calories);
 
     private IQueryable<WorkoutLog> OwnLogs(string owner) => db.WorkoutLogs.AsNoTracking().Where(x => x.AccountId == owner);
 
@@ -43,7 +43,9 @@ public sealed class ActivityStore(FeelGoodDb db, IMemberships memberships) : IAc
             .Skip((page - 1) * size).Take(size)
             .Select(x => new EnrollmentDto(x.Id, x.WorkoutId != null ? CatalogKind.Workout : CatalogKind.Nutrition,
                 (x.WorkoutId ?? x.NutritionPlanId)!.Value, x.WorkoutId != null ? x.Workout!.Name : x.NutritionPlan!.Name,
-                x.Status, x.StartedAt, x.EndedAt)).ToListAsync(ct);
+                x.Status, x.StartedAt, x.EndedAt,
+                db.ContentImages.Where(i => i.WorkoutId == x.WorkoutId && i.NutritionPlanId == x.NutritionPlanId)
+                    .Select(i => (DateTime?)i.UpdatedAt).FirstOrDefault())).ToListAsync(ct);
         return new(items, total, page, size);
     }
 
@@ -95,25 +97,26 @@ public sealed class ActivityStore(FeelGoodDb db, IMemberships memberships) : IAc
     public async Task<WorkoutLogDto?> AddLog(string owner, WorkoutLogInput input, CancellationToken ct)
     {
         var name = input.Name?.Trim() ?? "";
-        var type = input.Type ?? WorkoutType.Other;
+        var type = input.TypeId ?? WorkoutType.Other;
         if (input.WorkoutId is { } workoutId)
         {
             var premium = await memberships.HasPremium(owner, ct);
             // Members may finish a workout they follow even after it was unpublished or their membership ended.
             var workout = await db.Workouts.Where(x => x.Id == workoutId && x.DeletedAt == null && (x.Published && (premium || !x.Premium) ||
                     db.Enrollments.Any(e => e.WorkoutId == x.Id && e.AccountId == owner && e.Status == EnrollmentStatus.Active)))
-                .Select(x => new { x.Name, x.Type }).SingleOrDefaultAsync(ct);
+                .Select(x => new { x.Name, x.TypeId }).SingleOrDefaultAsync(ct);
             if (workout is null) return null;
-            (name, type) = (workout.Name, workout.Type);
+            (name, type) = (workout.Name, workout.TypeId);
         }
+        await db.RequireReference<WorkoutType>(type, ct);
         var log = new WorkoutLog
         {
-            AccountId = owner, WorkoutId = input.WorkoutId, Name = name, Type = type, Day = input.Day,
+            AccountId = owner, WorkoutId = input.WorkoutId, Name = name, TypeId = type, Day = input.Day,
             DurationMinutes = input.DurationMinutes, Calories = input.Calories, CreatedAt = DateTime.UtcNow
         };
         db.WorkoutLogs.Add(log);
         await db.SaveChangesAsync(ct);
-        return new(log.Id, log.WorkoutId, log.Name, log.Type, log.Day, log.DurationMinutes, log.Calories);
+        return new(log.Id, log.WorkoutId, log.Name, log.TypeId, log.Type.Name, log.Day, log.DurationMinutes, log.Calories);
     }
 
     public async Task<bool> DeleteLog(string owner, int id, CancellationToken ct) =>

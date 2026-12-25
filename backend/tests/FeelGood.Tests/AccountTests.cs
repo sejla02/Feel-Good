@@ -69,9 +69,9 @@ public sealed class AccountTests(ApiFixture fixture)
     [Fact]
     public async Task Registration_stores_details_and_first_weight()
     {
-        var (client, _) = await fixture.NewMember(new { goal = 2, sex = 1, heightCm = 170.5, weightKg = 65.5 });
+        var (client, _) = await fixture.NewMember(new { goalId = 2, sex = 1, heightCm = 170.5, weightKg = 65.5 });
         var profile = await client.GetFromJsonAsync<JsonElement>("/api/me/profile");
-        Assert.Equal(2, profile.GetProperty("goal").GetInt32());
+        Assert.Equal(2, profile.GetProperty("goalId").GetInt32());
         Assert.Equal(1, profile.GetProperty("sex").GetInt32());
         Assert.Equal(170.5m, profile.GetProperty("heightCm").GetDecimal());
         Assert.True(profile.GetProperty("createdAt").GetDateTime() > DateTime.UtcNow.AddMinutes(-5));
@@ -86,7 +86,7 @@ public sealed class AccountTests(ApiFixture fixture)
     {
         var (client, _) = await fixture.NewMember();
         var profile = await client.GetFromJsonAsync<JsonElement>("/api/me/profile");
-        Assert.Equal(JsonValueKind.Null, profile.GetProperty("goal").ValueKind);
+        Assert.Equal(JsonValueKind.Null, profile.GetProperty("goalId").ValueKind);
         var history = await client.GetFromJsonAsync<JsonElement>("/api/me/progress");
         Assert.Equal(0, history.GetProperty("total").GetInt32());
     }
@@ -94,7 +94,7 @@ public sealed class AccountTests(ApiFixture fixture)
     [Fact]
     public async Task Registration_rejects_invalid_details()
     {
-        foreach (object details in new object[] { new { weightKg = 70 }, new { goal = 9 }, new { sex = 0 }, new { heightCm = 20 } })
+        foreach (object details in new object[] { new { weightKg = 70 }, new { goalId = 9 }, new { sex = 0 }, new { heightCm = 20 } })
             Assert.Equal(HttpStatusCode.BadRequest, (await fixture.Register("bad" + Guid.NewGuid().ToString("N")[..8], details)).StatusCode);
     }
 
@@ -111,12 +111,12 @@ public sealed class AccountTests(ApiFixture fixture)
     [Fact]
     public async Task Profile_update_changes_details()
     {
-        var (client, _) = await fixture.NewMember(new { goal = 1 });
+        var (client, _) = await fixture.NewMember(new { goalId = 1 });
         var response = await client.PutAsJsonAsync("/api/me/profile",
-            new { firstName = "Novo", lastName = "Ime", goal = 4, sex = 2, heightCm = 180 });
+            new { firstName = "Novo", lastName = "Ime", goalId = 4, sex = 2, heightCm = 180 });
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         var profile = await client.GetFromJsonAsync<JsonElement>("/api/me/profile");
-        Assert.Equal(4, profile.GetProperty("goal").GetInt32());
+        Assert.Equal(4, profile.GetProperty("goalId").GetInt32());
         Assert.Equal(180m, profile.GetProperty("heightCm").GetDecimal());
     }
 
@@ -215,6 +215,6 @@ public sealed class AccountTests(ApiFixture fixture)
     public async Task Existing_trainer_has_specialty()
     {
         var trainer = await (await fixture.Trainer()).GetFromJsonAsync<JsonElement>("/api/me/profile");
-        Assert.Equal(1, trainer.GetProperty("specialty").GetInt32());
+        Assert.Equal(1, trainer.GetProperty("specialtyId").GetInt32());
     }
 }

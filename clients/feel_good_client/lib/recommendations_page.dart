@@ -27,8 +27,26 @@ Future<bool> _showCatalogDetails(
     builder: (context) => AlertDialog(
       title: Text(data['name'] as String),
       content: SingleChildScrollView(
-        child: Text(
-          '${_contentDetails(data, nutrition)}${following ? '\n\nPratite ovaj program.' : ''}',
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (data['imageUpdatedAt'] case final String version)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: _ContentImage(
+                  api: api,
+                  nutrition: nutrition,
+                  id: id,
+                  version: version,
+                  width: 320,
+                  height: 180,
+                ),
+              ),
+            Text(
+              '${_contentDetails(data, nutrition)}${following ? '\n\nPratite ovaj program.' : ''}',
+            ),
+          ],
         ),
       ),
       actions: [
@@ -209,10 +227,11 @@ class _RecommendationsPageState extends State<_RecommendationsPage> {
             for (final item in results)
               Card(
                 child: ListTile(
-                  leading: Icon(
-                    item['kind'] == 2
-                        ? Icons.restaurant_menu
-                        : Icons.fitness_center,
+                  leading: _ContentImage(
+                    api: widget.api,
+                    nutrition: item['kind'] == 2,
+                    id: item['id'] as int,
+                    version: item['imageUpdatedAt'] as String?,
                   ),
                   title: Text(
                     '${item['name']}${item['premium'] == true ? ' · Premium' : ''}',

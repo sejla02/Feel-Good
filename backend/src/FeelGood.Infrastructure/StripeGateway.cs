@@ -9,16 +9,14 @@ public sealed class StripeGateway : IPaymentGateway
     private readonly StripeClient? client;
     private readonly string? webhookSecret;
 
-    /// <param name="handler">Replaces the network in tests.</param>
-    public StripeGateway(string? secretKey, string? webhookSecret, HttpMessageHandler? handler = null)
+    public StripeGateway(string? secretKey, string? webhookSecret, HttpClient http)
     {
         this.webhookSecret = webhookSecret;
         if (string.IsNullOrWhiteSpace(secretKey)) return;
         // This project must never charge a real card. The Stripe CLI gives "rkcs_test_" keys for temporary sandboxes.
         if (!new[] { "sk_test_", "rk_test_", "rkcs_test_" }.Any(secretKey.StartsWith))
             throw new InvalidOperationException("STRIPE_SECRET_KEY must be a Stripe test key.");
-        client = new StripeClient(secretKey, httpClient: new SystemNetHttpClient(
-            new HttpClient(handler ?? new HttpClientHandler()) { Timeout = TimeSpan.FromSeconds(6) }, maxNetworkRetries: 1));
+        client = new StripeClient(secretKey, httpClient: new SystemNetHttpClient(http, maxNetworkRetries: 1));
     }
 
     public bool Enabled => client is not null;

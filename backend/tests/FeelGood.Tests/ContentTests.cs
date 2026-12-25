@@ -23,7 +23,7 @@ public sealed class ContentTests(ApiFixture fixture)
     private static object Plan(string name, object? meals) => new
     {
         name, description = "Opis", durationDays = 7, dailyCalories = 2000, mealSchedule = "Tri obroka",
-        dietType = 5, goal = 1, premium = true, published = true, meals
+        dietTypeId = 5, goalId = 1, premium = true, published = true, meals
     };
 
     [Fact]
@@ -35,18 +35,18 @@ public sealed class ContentTests(ApiFixture fixture)
         var workout = await Created(await admin.PostAsJsonAsync("/api/workouts", new
         {
             name, description = "Opis", durationMinutes = 40, published = true,
-            type = 2, difficulty = 3, goal = 1, calories = 350, premium = true
+            typeId = 2, difficulty = 3, goalId = 1, calories = 350, premium = true
         }));
         Assert.Equal(350, workout.GetProperty("calories").GetInt32());
         Assert.True(workout.GetProperty("premium").GetBoolean());
 
         async Task<int> Count(string filter) => (await member.GetFromJsonAsync<JsonElement>(
             $"/api/workouts?search={name}&{filter}")).GetProperty("total").GetInt32();
-        Assert.Equal(1, await Count("type=2&difficulty=3&goal=1"));
-        Assert.Equal(0, await Count("type=1"));
+        Assert.Equal(1, await Count("typeId=2&difficulty=3&goalId=1"));
+        Assert.Equal(0, await Count("typeId=1"));
         Assert.Equal(0, await Count("difficulty=1"));
-        Assert.Equal(0, await Count("goal=2"));
-        Assert.Equal(HttpStatusCode.BadRequest, (await member.GetAsync("/api/workouts?type=99")).StatusCode);
+        Assert.Equal(0, await Count("goalId=2"));
+        Assert.Equal(0, await Count("typeId=99"));
     }
 
     [Fact]
@@ -83,7 +83,7 @@ public sealed class ContentTests(ApiFixture fixture)
             Assert.Equal(HttpStatusCode.BadRequest,
                 (await admin.PostAsJsonAsync("/api/nutrition-plans", Plan("Neispravno", meals))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync("/api/workouts",
-            new { name = "X", description = "X", durationMinutes = 10, published = false, type = 9 })).StatusCode);
+            new { name = "X", description = "X", durationMinutes = 10, published = false, typeId = 9 })).StatusCode);
     }
 
     [Theory, InlineData("/api/workouts"), InlineData("/api/nutrition-plans")]
@@ -120,7 +120,7 @@ public sealed class ContentTests(ApiFixture fixture)
     {
         var admin = await fixture.Admin();
         var workouts = await admin.GetFromJsonAsync<JsonElement>("/api/workouts?search=Osnove%20snage");
-        Assert.Equal(1, workouts.GetProperty("items")[0].GetProperty("type").GetInt32());
+        Assert.Equal(1, workouts.GetProperty("items")[0].GetProperty("typeId").GetInt32());
         var plans = await admin.GetFromJsonAsync<JsonElement>("/api/nutrition-plans?search=Mediteranska");
         var plan = plans.GetProperty("items")[0];
         Assert.Equal(plan.GetProperty("dailyCalories").GetInt32(),

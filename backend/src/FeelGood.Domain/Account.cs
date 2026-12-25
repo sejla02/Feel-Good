@@ -1,10 +1,6 @@
 namespace FeelGood.Domain;
 
-public enum FitnessGoal { LoseWeight = 1, BuildMuscle, KeepFit, ImproveHealth }
-
 public enum Sex { Female = 1, Male }
-
-public enum TrainerSpecialty { Fitness = 1, Nutrition, Medical }
 
 public sealed class Account
 {
@@ -17,9 +13,11 @@ public sealed class Account
     public required string Role { get; init; }
     public required string PasswordHash { get; set; }
     public bool Active { get; set; } = true;
+    public int? GoalId { get; set; }
     public FitnessGoal? Goal { get; set; }
     public Sex? Sex { get; set; }
     public decimal? HeightCm { get; set; }
+    public int? SpecialtyId { get; set; }
     public TrainerSpecialty? Specialty { get; set; }
     public DateTime CreatedAt { get; init; }
     public DateTime? LastActiveAt { get; set; }

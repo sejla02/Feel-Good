@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace FeelGood.API.Controllers;
 
-[ApiController, Authorize(Roles = "Member"), Route("api/me/progress")]
+[ApiController, Authorize(Roles = AccountRoles.Member), Route("api/me/progress")]
 public sealed class ProgressController(IProgress progress) : ControllerBase
 {
     private string Owner => User.FindFirstValue(ClaimTypes.NameIdentifier)!;

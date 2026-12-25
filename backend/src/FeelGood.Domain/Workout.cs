@@ -1,7 +1,5 @@
 namespace FeelGood.Domain;
 
-public enum WorkoutType { Strength = 1, Cardio, Hiit, Mobility, Yoga, Other }
-
 public enum WorkoutDifficulty { Beginner = 1, Intermediate, Advanced }
 
 public sealed class Workout
@@ -10,8 +8,10 @@ public sealed class Workout
     public required string Name { get; set; }
     public required string Description { get; set; }
     public int DurationMinutes { get; set; }
-    public WorkoutType Type { get; set; }
+    public int TypeId { get; set; }
+    public WorkoutType Type { get; set; } = null!;
     public WorkoutDifficulty Difficulty { get; set; }
+    public int? GoalId { get; set; }
     public FitnessGoal? Goal { get; set; }
     public int? Calories { get; set; }
     public bool Premium { get; set; }

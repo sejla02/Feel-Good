@@ -13,11 +13,11 @@ public sealed record EnrollmentStatusInput(EnrollmentStatus Status) : IValidatab
     }
 }
 public sealed record EnrollmentDto(int Id, CatalogKind Kind, int ContentId, string Name,
-    EnrollmentStatus Status, DateTime StartedAt, DateTime? EndedAt);
+    EnrollmentStatus Status, DateTime StartedAt, DateTime? EndedAt, DateTime? ImageUpdatedAt);
 
 /// <param name="WorkoutId">When set, the name and type are copied from that workout.</param>
 public sealed record WorkoutLogInput(int? WorkoutId, [StringLength(120)] string? Name,
-    [EnumDataType(typeof(WorkoutType))] WorkoutType? Type, DateOnly Day,
+    int? TypeId, DateOnly Day,
     [Range(1, 1440)] int DurationMinutes, [Range(1, 5000)] int? Calories) : IValidatableObject
 {
     public IEnumerable<ValidationResult> Validate(ValidationContext context)
@@ -28,7 +28,7 @@ public sealed record WorkoutLogInput(int? WorkoutId, [StringLength(120)] string?
             yield return new("Unesite naziv aktivnosti.", [nameof(Name)]);
     }
 }
-public sealed record WorkoutLogDto(int Id, int? WorkoutId, string Name, WorkoutType Type, DateOnly Day,
+public sealed record WorkoutLogDto(int Id, int? WorkoutId, string Name, int TypeId, string Type, DateOnly Day,
     int DurationMinutes, int? Calories);
 
 public sealed record DayActivity(DateOnly Day, int Minutes, int Calories);

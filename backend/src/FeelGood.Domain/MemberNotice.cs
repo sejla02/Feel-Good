@@ -9,6 +9,9 @@ public sealed class MemberNotice
     public NoticeKind Kind { get; init; }
     public required string Title { get; init; }
     public required string Body { get; init; }
+    /// <summary>The published content that the notice is about.</summary>
+    public int? WorkoutId { get; init; }
+    public int? NutritionPlanId { get; init; }
     public DateTime At { get; init; }
     public DateTime? ReadAt { get; set; }
 }

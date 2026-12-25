@@ -10,14 +10,20 @@ namespace FeelGood.Infrastructure;
 /// </summary>
 public static class DemoData
 {
-    private static readonly (string Name, string Last, Sex Sex, FitnessGoal Goal, int Height, int Weight, int MonthsAgo)[] People =
+    // The ids of the entries that every new database starts with.
+    private const int Strength = 1, Cardio = 2, Hiit = 3, Yoga = 5;
+    private const int Balanced = 1, Vegetarian = 3, HighProtein = 6;
+    private const int LoseWeight = 1, BuildMuscle = 2, KeepFit = 3, ImproveHealth = 4;
+    private const int NutritionSpecialty = 2;
+
+    private static readonly (string Name, string Last, Sex Sex, int Goal, int Height, int Weight, int MonthsAgo)[] People =
     [
-        ("Amina", "Hodžić", Sex.Female, FitnessGoal.LoseWeight, 168, 74, 5),
-        ("Tarik", "Begić", Sex.Male, FitnessGoal.BuildMuscle, 184, 78, 4),
-        ("Lejla", "Kovač", Sex.Female, FitnessGoal.KeepFit, 172, 63, 3),
-        ("Marko", "Marić", Sex.Male, FitnessGoal.ImproveHealth, 179, 91, 2),
-        ("Selma", "Delić", Sex.Female, FitnessGoal.KeepFit, 165, 58, 2),
-        ("Ivan", "Perić", Sex.Male, FitnessGoal.LoseWeight, 181, 97, 1)
+        ("Amina", "Hodžić", Sex.Female, LoseWeight, 168, 74, 5),
+        ("Tarik", "Begić", Sex.Male, BuildMuscle, 184, 78, 4),
+        ("Lejla", "Kovač", Sex.Female, KeepFit, 172, 63, 3),
+        ("Marko", "Marić", Sex.Male, ImproveHealth, 179, 91, 2),
+        ("Selma", "Delić", Sex.Female, KeepFit, 165, 58, 2),
+        ("Ivan", "Perić", Sex.Male, LoseWeight, 181, 97, 1)
     ];
 
     /// <param name="hash">Turns the demo member or trainer password into a hash.</param>
@@ -37,13 +43,13 @@ public static class DemoData
             Role = role, PasswordHash = "", CreatedAt = created
         };
         var nutritionist = Person(trainerId, "Emina", "Suljić", "nutricionist", AccountRoles.Trainer, monthStart.AddMonths(-5));
-        nutritionist.Specialty = TrainerSpecialty.Nutrition;
+        nutritionist.SpecialtyId = NutritionSpecialty;
         nutritionist.PasswordHash = hash(nutritionist);
         db.Accounts.Add(nutritionist);
         var members = People.Select((p, i) =>
         {
             var account = Person($"Demo-Member-{i + 1}", p.Name, p.Last, $"clan{i + 1}", AccountRoles.Member, monthStart.AddMonths(-p.MonthsAgo));
-            (account.Sex, account.Goal, account.HeightCm, account.BirthDate) = (p.Sex, p.Goal, p.Height, new DateOnly(1990 + i, 2 + i, 11));
+            (account.Sex, account.GoalId, account.HeightCm, account.BirthDate) = (p.Sex, p.Goal, p.Height, new DateOnly(1990 + i, 2 + i, 11));
             account.LastActiveAt = now.AddDays(-i);
             account.PasswordHash = hash(account);
             return account;
@@ -53,37 +59,37 @@ public static class DemoData
         var member = await db.Accounts.SingleAsync(x => x.Id == "Member", ct);
         if (member.DeletedAt is null)
         {
-            member.Goal ??= FitnessGoal.LoseWeight;
+            member.GoalId ??= LoseWeight;
             member.HeightCm ??= 176;
             member.BirthDate ??= new DateOnly(1998, 6, 15);
             if (!await db.ProgressEntries.AnyAsync(x => x.OwnerId == member.Id, ct)) members.Insert(0, member);
         }
 
-        Workout Training(string name, string text, int minutes, WorkoutType type, WorkoutDifficulty level, FitnessGoal goal, int calories,
+        Workout Training(string name, string text, int minutes, int type, WorkoutDifficulty level, int goal, int calories,
             bool premium = false) => new()
         {
-            Name = name, Description = text, DurationMinutes = minutes, Type = type, Difficulty = level, Goal = goal,
+            Name = name, Description = text, DurationMinutes = minutes, TypeId = type, Difficulty = level, GoalId = goal,
             Calories = calories, Premium = premium, Published = true, CreatedAt = now, AnnouncedAt = now
         };
         List<Workout> workouts =
         [
             Training("Brzo hodanje i lagano trčanje", "Smjenjujte tri minute brzog hodanja i jednu minutu laganog trčanja. Na kraju pet minuta hodajte polako.",
-                35, WorkoutType.Cardio, WorkoutDifficulty.Beginner, FitnessGoal.LoseWeight, 280),
+                35, Cardio, WorkoutDifficulty.Beginner, LoseWeight, 280),
             Training("HIIT za sagorijevanje kalorija", "Osam krugova: 30 sekundi rada i 30 sekundi odmora. Čučnjevi, penjač, iskoraci i visoka koljena.",
-                25, WorkoutType.Hiit, WorkoutDifficulty.Intermediate, FitnessGoal.LoseWeight, 320),
+                25, Hiit, WorkoutDifficulty.Intermediate, LoseWeight, 320),
             Training("Snaga cijelog tijela s bučicama", "Četiri serije po deset ponavljanja: čučanj, potisak iznad glave, veslanje i rumunsko mrtvo dizanje.",
-                50, WorkoutType.Strength, WorkoutDifficulty.Intermediate, FitnessGoal.BuildMuscle, 360),
+                50, Strength, WorkoutDifficulty.Intermediate, BuildMuscle, 360),
             Training("Jutarnja joga", "Lagani niz položaja za leđa, kukove i ramena uz mirno disanje.",
-                30, WorkoutType.Yoga, WorkoutDifficulty.Beginner, FitnessGoal.ImproveHealth, 110),
+                30, Yoga, WorkoutDifficulty.Beginner, ImproveHealth, 110),
             Training("Napredni program snage", "Pet serija po pet ponavljanja: čučanj sa šipkom, potisak s klupe i mrtvo dizanje. Odmor tri minute između serija.",
-                70, WorkoutType.Strength, WorkoutDifficulty.Advanced, FitnessGoal.BuildMuscle, 480, premium: true)
+                70, Strength, WorkoutDifficulty.Advanced, BuildMuscle, 480, premium: true)
         ];
-        NutritionPlan Diet(string name, string text, int days, int calories, DietType type, FitnessGoal goal, bool premium,
+        NutritionPlan Diet(string name, string text, int days, int calories, int type, int goal, bool premium,
             params (string Name, int Kcal, int Protein, int Carbs, int Fat)[] meals)
         {
             var plan = new NutritionPlan
             {
-                Name = name, Description = text, DurationDays = days, DailyCalories = calories, DietType = type, Goal = goal,
+                Name = name, Description = text, DurationDays = days, DailyCalories = calories, DietTypeId = type, GoalId = goal,
                 MealSchedule = string.Join("\n", meals.Select(m => m.Name)), Premium = premium, Published = true, CreatedAt = now, AnnouncedAt = now
             };
             plan.Meals.AddRange(meals.Select((m, i) => new NutritionMeal
@@ -94,25 +100,33 @@ public static class DemoData
         }
         List<NutritionPlan> plans =
         [
-            Diet("Lagani kalorijski deficit", "Uravnoteženi obroci s manje kalorija i dovoljno proteina.", 28, 1800, DietType.Balanced, FitnessGoal.LoseWeight, false,
+            Diet("Lagani kalorijski deficit", "Uravnoteženi obroci s manje kalorija i dovoljno proteina.", 28, 1800, Balanced, LoseWeight, false,
                 ("Doručak: zobene pahuljice s jogurtom i voćem", 430, 22, 62, 10), ("Ručak: piletina, riža i salata", 620, 45, 68, 17),
                 ("Užina: jabuka i orasi", 230, 5, 25, 13), ("Večera: riba i povrće iz rerne", 520, 40, 38, 22)),
-            Diet("Vegetarijanska sedmica", "Mahunarke, jaja, mliječni proizvodi i sezonsko povrće.", 7, 2000, DietType.Vegetarian, FitnessGoal.KeepFit, false,
+            Diet("Vegetarijanska sedmica", "Mahunarke, jaja, mliječni proizvodi i sezonsko povrće.", 7, 2000, Vegetarian, KeepFit, false,
                 ("Doručak: omlet s povrćem", 450, 26, 28, 25), ("Ručak: čorba od leće i integralni hljeb", 680, 32, 98, 16),
                 ("Užina: grčki jogurt s medom", 250, 15, 30, 7), ("Večera: tjestenina s povrćem i sirom", 620, 26, 82, 20)),
-            Diet("Visokoproteinski plan za mišićnu masu", "Više proteina i ugljikohidrata raspoređenih kroz pet obroka.", 30, 2900, DietType.HighProtein, FitnessGoal.BuildMuscle, true,
+            Diet("Visokoproteinski plan za mišićnu masu", "Više proteina i ugljikohidrata raspoređenih kroz pet obroka.", 30, 2900, HighProtein, BuildMuscle, true,
                 ("Doručak: jaja, zob i banana", 700, 42, 80, 24), ("Užina: svježi sir i voće", 400, 32, 45, 9),
                 ("Ručak: junetina, krompir i salata", 800, 58, 80, 27), ("Užina: smuti s proteinima", 400, 35, 45, 9), ("Večera: losos i riža", 600, 42, 58, 22))
         ];
         db.Workouts.AddRange(workouts);
         db.NutritionPlans.AddRange(plans);
         await db.SaveChangesAsync(ct);
+        db.ContentImages.AddRange(workouts.Zip(["running", "hiit", "dumbbells", "yoga", "barbell"], (workout, picture) => new ContentImage
+        {
+            WorkoutId = workout.Id, ContentType = ContentPictures.ContentType, Content = ContentPictures.Read(picture), UpdatedAt = now
+        }));
+        db.ContentImages.AddRange(plans.Zip(["deficit", "vegetarian", "protein"], (plan, picture) => new ContentImage
+        {
+            NutritionPlanId = plan.Id, ContentType = ContentPictures.ContentType, Content = ContentPictures.Read(picture), UpdatedAt = now
+        }));
 
         for (var i = 0; i < members.Count; i++)
         {
             var owner = members[i];
             var target = People[Math.Max(0, i - 1)];
-            var losing = owner.Goal is FitnessGoal.LoseWeight or FitnessGoal.ImproveHealth;
+            var losing = owner.GoalId is LoseWeight or ImproveHealth;
             var weight = owner.Id == "Member" ? 84m : target.Weight;
             for (var week = 9; week >= 0; week--)
                 db.ProgressEntries.Add(new ProgressEntry
@@ -133,7 +147,7 @@ public static class DemoData
                 var day = today.AddDays(-3 * n - i % 3);
                 db.WorkoutLogs.Add(new WorkoutLog
                 {
-                    AccountId = owner.Id, WorkoutId = done.Id, Name = done.Name, Type = done.Type, Day = day,
+                    AccountId = owner.Id, WorkoutId = done.Id, Name = done.Name, TypeId = done.TypeId, Day = day,
                     DurationMinutes = done.DurationMinutes, Calories = done.Calories, CreatedAt = day.ToDateTime(new TimeOnly(0, 5), DateTimeKind.Utc)
                 });
             }

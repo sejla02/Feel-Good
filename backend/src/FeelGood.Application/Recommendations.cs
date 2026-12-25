@@ -5,20 +5,24 @@ using FeelGood.Domain;
 
 namespace FeelGood.Application;
 
-public sealed record RecommendationDto(int Id, CatalogKind Kind, string Name, string Reason, double? Rating, bool Premium);
+public sealed record RecommendationDto(int Id, CatalogKind Kind, string Name, string Reason, double? Rating, bool Premium,
+    DateTime? ImageUpdatedAt = null);
 
 /// <summary>What the member told us or did. Every part is optional.</summary>
 /// <param name="AdultBmi">Only for adults, because the limits used here do not apply to children.</param>
 /// <param name="LoggedWorkouts">Number of all logged workouts; a rough measure of experience.</param>
-/// <param name="WorkoutTypes">How often each type was recently logged or followed.</param>
-public sealed record MemberSignals(string Interests, FitnessGoal? Goal, decimal? AdultBmi, int LoggedWorkouts,
-    IReadOnlyDictionary<WorkoutType, int> WorkoutTypes, IReadOnlyDictionary<DietType, int> DietTypes);
+/// <param name="WorkoutTypes">How often each type, by its id, was recently logged or followed.</param>
+public sealed record MemberSignals(string Interests, int? GoalId, decimal? AdultBmi, int LoggedWorkouts,
+    IReadOnlyDictionary<int, int> WorkoutTypes, IReadOnlyDictionary<int, int> DietTypes);
+
+/// <summary>An entry of a list that administrators maintain.</summary>
+public sealed record Choice(int Id, string Name, BmiEffect BmiEffect = BmiEffect.None);
 
 /// <param name="Text">The name and, unless the content is locked for the member, its description.</param>
 /// <param name="MyScore">The member's own rating.</param>
 public sealed record RecommendationContent(int Id, CatalogKind Kind, string Name, string Text, bool Premium, bool Following,
-    FitnessGoal? Goal, WorkoutType? Type, WorkoutDifficulty? Difficulty, DietType? Diet, int? DailyCalories,
-    int Votes, double? Average, short? MyScore, int Enrolled);
+    Choice? Goal, Choice? Type, WorkoutDifficulty? Difficulty, Choice? Diet, int? DailyCalories,
+    int Votes, double? Average, short? MyScore, int Enrolled, DateTime? ImageUpdatedAt = null);
 
 /// <summary>The most points each signal can give. Administrators can change them.</summary>
 public sealed record RecommendationWeights(double Interest = 3, double Goal = 3, double Activity = 2, double Rating = 1.5,
@@ -30,22 +34,6 @@ public sealed record RecommendationWeights(double Interest = 3, double Goal = 3,
 /// </summary>
 public static class Recommender
 {
-    private static readonly Dictionary<FitnessGoal, string> Goals = new()
-    {
-        [FitnessGoal.LoseWeight] = "Smanjiti težinu", [FitnessGoal.BuildMuscle] = "Povećati mišićnu masu",
-        [FitnessGoal.KeepFit] = "Održati kondiciju", [FitnessGoal.ImproveHealth] = "Unaprijediti zdravlje"
-    };
-    private static readonly Dictionary<WorkoutType, string> Types = new()
-    {
-        [WorkoutType.Strength] = "Snaga", [WorkoutType.Cardio] = "Kardio", [WorkoutType.Hiit] = "HIIT",
-        [WorkoutType.Mobility] = "Mobilnost", [WorkoutType.Yoga] = "Joga"
-    };
-    private static readonly Dictionary<DietType, string> Diets = new()
-    {
-        [DietType.Balanced] = "Uravnotežena", [DietType.Mediterranean] = "Mediteranska", [DietType.Vegetarian] = "Vegetarijanska",
-        [DietType.Vegan] = "Veganska", [DietType.Keto] = "Keto", [DietType.HighProtein] = "Visokoproteinska"
-    };
-
     public static IReadOnlyList<RecommendationDto> Rank(MemberSignals member, IReadOnlyList<RecommendationContent> content, int count,
         RecommendationWeights? weights = null)
     {
@@ -65,38 +53,38 @@ public static class Recommender
                     Reason: reason.Length > 0 ? reason : PopularityReason(x));
             })
             .OrderByDescending(x => x.Score).ThenByDescending(x => x.Item.Votes).ThenBy(x => x.Item.Id).Take(count)
-            .Select(x => new RecommendationDto(x.Item.Id, x.Item.Kind, x.Item.Name, x.Reason, x.Item.Average, x.Item.Premium))
+            .Select(x => new RecommendationDto(x.Item.Id, x.Item.Kind, x.Item.Name, x.Reason, x.Item.Average, x.Item.Premium, x.Item.ImageUpdatedAt))
             .ToList();
     }
 
     private static IEnumerable<(double Score, string? Reason)> Signals(MemberSignals member, RecommendationWeights weights,
         IReadOnlyList<string> interests, RecommendationContent item, IReadOnlyList<RecommendationContent> all)
     {
-        var category = item.Type is { } type ? Types.GetValueOrDefault(type) : item.Diet is { } diet ? Diets.GetValueOrDefault(diet) : null;
+        var category = item.Type is { Id: not WorkoutType.Other } type ? type.Name : item.Diet is { Id: not DietType.Other } diet ? diet.Name : null;
 
-        var words = Words($"{item.Text} {category} {(item.Goal is { } g ? Goals[g] : "")}");
+        var words = Words($"{item.Text} {category} {item.Goal?.Name}");
         var matches = interests.Where(interest => words.Any(word => SameWord(interest, word))).Take(3).ToList();
         if (matches.Count > 0)
             yield return (weights.Interest * matches.Count / 3, $"Podudara se s interesima: {string.Join(", ", matches)}.");
 
         var underweight = member.AdultBmi < 18.5m;
         // Losing more weight is never suggested to an underweight member, whatever goal is chosen.
-        if (item.Goal is { } goal && goal == member.Goal && !(underweight && goal == FitnessGoal.LoseWeight))
-            yield return (weights.Goal, $"Odgovara vašem cilju: {Goals[goal]}.");
+        if (item.Goal is { } goal && goal.Id == member.GoalId && !(underweight && goal.BmiEffect == BmiEffect.LoseWeight))
+            yield return (weights.Goal, $"Odgovara vašem cilju: {goal.Name}.");
 
         if (Bmi(member.AdultBmi, item) is var bmi and not 0)
             yield return (weights.Bmi * bmi, "Prilagođeno vašem BMI-ju.");
 
         var (mine, total) = item.Type is { } t
-            ? (member.WorkoutTypes.GetValueOrDefault(t), member.WorkoutTypes.Values.Sum())
-            : (item.Diet is { } d ? member.DietTypes.GetValueOrDefault(d) : 0, member.DietTypes.Values.Sum());
+            ? (member.WorkoutTypes.GetValueOrDefault(t.Id), member.WorkoutTypes.Values.Sum())
+            : (item.Diet is { } d ? member.DietTypes.GetValueOrDefault(d.Id) : 0, member.DietTypes.Values.Sum());
         if (category is not null && mine > 0)
             yield return (weights.Activity * mine / total, item.Kind == CatalogKind.Workout
                 ? $"Slično treninzima koje radite: {category}." : $"Slično planovima koje pratite: {category}.");
 
         if (category is not null)
         {
-            var scores = all.Where(x => x.Id != item.Id && x.MyScore is not null && x.Type == item.Type && x.Diet == item.Diet)
+            var scores = all.Where(x => x.Id != item.Id && x.MyScore is not null && x.Type?.Id == item.Type?.Id && x.Diet?.Id == item.Diet?.Id)
                 .Select(x => (x.MyScore!.Value - 3) / 2.0).ToList();
             if (scores.Count > 0) yield return (weights.Rating * scores.Average(), "Slično sadržaju koji ste visoko ocijenili.");
         }
@@ -111,10 +99,10 @@ public static class Recommender
     /// <summary>From -1 (unsuitable) to 1 (suitable).</summary>
     private static double Bmi(decimal? bmi, RecommendationContent item) => bmi switch
     {
-        < 18.5m when item.Goal == FitnessGoal.LoseWeight || item.DailyCalories < 1800 => -1,
-        < 18.5m when item.Goal == FitnessGoal.BuildMuscle || item.Type == WorkoutType.Strength || item.DailyCalories >= 2200 => 1,
-        >= 25 when item.Goal == FitnessGoal.LoseWeight => 1,
-        >= 25 when item.Type is WorkoutType.Cardio or WorkoutType.Mobility || item.DailyCalories is >= 1500 and <= 2000 => 0.5,
+        < 18.5m when item.Goal?.BmiEffect == BmiEffect.LoseWeight || item.DailyCalories < 1800 => -1,
+        < 18.5m when item.Goal?.BmiEffect == BmiEffect.GainWeight || item.Type?.BmiEffect == BmiEffect.GainWeight || item.DailyCalories >= 2200 => 1,
+        >= 25 when item.Goal?.BmiEffect == BmiEffect.LoseWeight => 1,
+        >= 25 when item.Type?.BmiEffect == BmiEffect.LoseWeight || item.DailyCalories is >= 1500 and <= 2000 => 0.5,
         _ => 0
     };
 

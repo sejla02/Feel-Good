@@ -137,8 +137,11 @@ class _ActivityPageState extends State<_ActivityPage> {
         ],
       );
 
-  Icon _icon(Json enrollment) => Icon(
-    enrollment['kind'] == 2 ? Icons.restaurant_menu : Icons.fitness_center,
+  Widget _icon(Json enrollment) => _ContentImage(
+    api: widget.api,
+    nutrition: enrollment['kind'] == 2,
+    id: enrollment['contentId'] as int,
+    version: enrollment['imageUpdatedAt'] as String?,
   );
 
   @override
@@ -230,7 +233,7 @@ class _ActivityPageState extends State<_ActivityPage> {
                 subtitle: Text(
                   [
                     log['day'],
-                    ?_option(_workoutTypes, log['type']),
+                    log['type'],
                     '${log['durationMinutes']} min',
                     if (log['calories'] != null) '${log['calories']} kcal',
                   ].join(' · '),
@@ -288,6 +291,7 @@ Future<bool> _logWorkout(
   final entry = await showDialog<Json>(
     context: context,
     builder: (_) => _WorkoutLogForm(
+      api: api,
       workoutId: workoutId,
       name: name,
       minutes: minutes,
@@ -301,12 +305,14 @@ Future<bool> _logWorkout(
 
 class _WorkoutLogForm extends StatefulWidget {
   const _WorkoutLogForm({
+    required this.api,
     this.workoutId,
     this.name,
     this.minutes,
     this.calories,
   });
 
+  final Api api;
   final int? workoutId, minutes, calories;
   final String? name;
 
@@ -358,9 +364,10 @@ class _WorkoutLogFormState extends State<_WorkoutLogForm> {
                 validator: (text) =>
                     text!.trim().isEmpty ? 'Unesite naziv.' : null,
               ),
-              _choice(
+              _referenceChoice(
+                widget.api,
+                _workoutTypesPath,
                 'Vrsta',
-                _workoutTypes,
                 type,
                 (value) => type = value,
                 required: true,
@@ -412,7 +419,7 @@ class _WorkoutLogFormState extends State<_WorkoutLogForm> {
               'workoutId': widget.workoutId
             else ...{
               'name': name.text.trim(),
-              'type': type,
+              'typeId': type,
             },
             'day': _dateKey(day),
             'durationMinutes': int.parse(minutes.text.trim()),

@@ -145,6 +145,15 @@ Widget _adminPanel(_CatalogState state, BuildContext context) {
                               if (state.mounted) state.refreshSession();
                             },
                           ),
+                          nav('Šifarnici', Icons.list_alt, false, () async {
+                            await Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) =>
+                                    _AdminReferences(api: state.api),
+                              ),
+                            );
+                            if (state.mounted) state.refreshSession();
+                          }),
                           nav('Ocjene', Icons.star_outline, false, () async {
                             await Navigator.of(context).push(
                               MaterialPageRoute<void>(
@@ -550,6 +559,14 @@ Widget _workoutCard(_CatalogState state, Json item) {
               ],
             ),
           ),
+        ),
+        _ContentImage(
+          api: state.api,
+          nutrition: state.nutrition,
+          id: item['id'] as int,
+          version: item['imageUpdatedAt'] as String?,
+          height: 170,
+          radius: 0,
         ),
         Padding(
           padding: const EdgeInsets.all(14),

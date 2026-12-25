@@ -41,7 +41,7 @@ public sealed class EmailDeliveryTests : IAsyncLifetime
         worker.Dispose();
         await using var connection = await new ConnectionFactory { Uri = new Uri(url) }.CreateConnectionAsync();
         await using var channel = await connection.CreateChannelAsync();
-        foreach (var name in new[] { queue.Name, queue.Retry, queue.Failed }) await channel.QueueDeleteAsync(name);
+        foreach (var name in Enumerable.Range(1, EmailQueue.MaxAttempts - 1).Select(queue.Retry).Append(queue.Name).Append(queue.Failed)) await channel.QueueDeleteAsync(name);
     }
 
     private static EmailMessage Email(string id, DateTime? expires = null) => new(id, "član@example.com", "Naslov č", "Tekst š", expires);
@@ -75,9 +75,9 @@ public sealed class EmailDeliveryTests : IAsyncLifetime
     [Fact]
     public async Task Email_that_keeps_failing_is_set_aside()
     {
-        sender.Failures = EmailWorker.MaxAttempts;
+        sender.Failures = EmailQueue.MaxAttempts;
         await Publish(Email("x"));
-        for (var i = 0; i < EmailWorker.MaxAttempts; i++) await sender.Attempts.Reader.ReadAsync(timeout.Token);
+        for (var i = 0; i < EmailQueue.MaxAttempts; i++) await sender.Attempts.Reader.ReadAsync(timeout.Token);
         while (await Waiting(queue.Failed) == 0) await Task.Delay(100, timeout.Token);
 
         await Publish(Email("next"));

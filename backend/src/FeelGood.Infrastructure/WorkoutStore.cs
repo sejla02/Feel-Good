@@ -30,13 +30,45 @@ public sealed class FeelGoodDb(DbContextOptions<FeelGoodDb> options) : DbContext
     public DbSet<StripeEvent> StripeEvents => Set<StripeEvent>();
     public DbSet<PasswordReset> PasswordResets => Set<PasswordReset>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
+    public DbSet<WorkoutType> WorkoutTypes => Set<WorkoutType>();
+    public DbSet<DietType> DietTypes => Set<DietType>();
+    public DbSet<FitnessGoal> FitnessGoals => Set<FitnessGoal>();
+    public DbSet<TrainerSpecialty> TrainerSpecialties => Set<TrainerSpecialty>();
+    public DbSet<ContentImage> ContentImages => Set<ContentImage>();
     public DbSet<PlatformSettings> PlatformSettings => Set<PlatformSettings>();
 
     /// <summary>The ratings that count towards averages.</summary>
     public IQueryable<ContentRating> VisibleRatings => ContentRatings.Where(x => x.HiddenAt == null);
 
+    private static void Reference<T>(ModelBuilder model, params T[] items) where T : ReferenceItem => model.Entity<T>(item =>
+    {
+        // Added entries continue after the ids used below.
+        item.Property(x => x.Id).HasIdentityOptions(startValue: 101);
+        item.Property(x => x.Name).HasMaxLength(80);
+        item.HasIndex(x => x.Name).IsUnique();
+        item.HasData(items);
+    });
+
     protected override void OnModelCreating(ModelBuilder model)
     {
+        Reference<WorkoutType>(model, new() { Id = 1, Name = "Snaga", BmiEffect = BmiEffect.GainWeight },
+            new() { Id = 2, Name = "Kardio", BmiEffect = BmiEffect.LoseWeight }, new() { Id = 3, Name = "HIIT" },
+            new() { Id = 4, Name = "Mobilnost", BmiEffect = BmiEffect.LoseWeight }, new() { Id = 5, Name = "Joga" },
+            new() { Id = WorkoutType.Other, Name = "Ostalo" });
+        Reference<DietType>(model, new() { Id = 1, Name = "Uravnotežena" }, new() { Id = 2, Name = "Mediteranska" },
+            new() { Id = 3, Name = "Vegetarijanska" }, new() { Id = 4, Name = "Veganska" }, new() { Id = 5, Name = "Keto" },
+            new() { Id = 6, Name = "Visokoproteinska" }, new() { Id = DietType.Other, Name = "Ostalo" });
+        Reference<FitnessGoal>(model, new() { Id = 1, Name = "Smanjiti težinu", BmiEffect = BmiEffect.LoseWeight },
+            new() { Id = 2, Name = "Povećati mišićnu masu", BmiEffect = BmiEffect.GainWeight },
+            new() { Id = 3, Name = "Održati kondiciju" }, new() { Id = 4, Name = "Unaprijediti zdravlje" });
+        Reference<TrainerSpecialty>(model, new() { Id = 1, Name = "Fitness" }, new() { Id = 2, Name = "Ishrana" }, new() { Id = 3, Name = "Medicina" });
+        model.Entity<ContentImage>(image =>
+        {
+            image.HasOne<Workout>().WithOne().HasForeignKey<ContentImage>(x => x.WorkoutId).OnDelete(DeleteBehavior.Cascade);
+            image.HasOne<NutritionPlan>().WithOne().HasForeignKey<ContentImage>(x => x.NutritionPlanId).OnDelete(DeleteBehavior.Cascade);
+            image.Property(x => x.ContentType).HasMaxLength(40);
+            image.ToTable(t => t.HasCheckConstraint("CK_ContentImage_Content", "(\"WorkoutId\" IS NULL) <> (\"NutritionPlanId\" IS NULL)"));
+        });
         model.Entity<RecommendationPreference>(preference =>
         {
             preference.HasKey(x => x.AccountId);
@@ -63,6 +95,8 @@ public sealed class FeelGoodDb(DbContextOptions<FeelGoodDb> options) : DbContext
             notice.Property(x => x.Title).HasMaxLength(120);
             notice.Property(x => x.Body).HasMaxLength(720);
             notice.HasOne<Account>().WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Restrict);
+            notice.HasOne<Workout>().WithMany().HasForeignKey(x => x.WorkoutId).OnDelete(DeleteBehavior.SetNull);
+            notice.HasOne<NutritionPlan>().WithMany().HasForeignKey(x => x.NutritionPlanId).OnDelete(DeleteBehavior.SetNull);
             notice.HasIndex(x => new { x.OwnerId, x.At });
             notice.ToTable(t => t.HasCheckConstraint("CK_MemberNotice_Kind", "\"Kind\" BETWEEN 1 AND 3"));
         });
@@ -93,13 +127,13 @@ public sealed class FeelGoodDb(DbContextOptions<FeelGoodDb> options) : DbContext
             account.Property(x => x.Role).HasMaxLength(24);
             account.Property(x => x.HeightCm).HasPrecision(5, 2);
             account.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+            account.HasOne(x => x.Goal).WithMany().HasForeignKey(x => x.GoalId).OnDelete(DeleteBehavior.Restrict);
+            account.HasOne(x => x.Specialty).WithMany().HasForeignKey(x => x.SpecialtyId).OnDelete(DeleteBehavior.Restrict);
             account.HasIndex(x => x.Username).IsUnique();
             account.HasIndex(x => x.Email).IsUnique();
             account.ToTable(t =>
             {
-                t.HasCheckConstraint("CK_Account_Goal", "\"Goal\" BETWEEN 1 AND 4");
                 t.HasCheckConstraint("CK_Account_Sex", "\"Sex\" BETWEEN 1 AND 2");
-                t.HasCheckConstraint("CK_Account_Specialty", "\"Specialty\" BETWEEN 1 AND 3");
                 t.HasCheckConstraint("CK_Account_Height", "\"HeightCm\" BETWEEN 50 AND 250");
             });
         });
@@ -127,12 +161,12 @@ public sealed class FeelGoodDb(DbContextOptions<FeelGoodDb> options) : DbContext
             workout.Property(x => x.Name).HasMaxLength(120).IsRequired();
             workout.Property(x => x.Description).HasMaxLength(4000).IsRequired();
             workout.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+            workout.HasOne(x => x.Type).WithMany().HasForeignKey(x => x.TypeId).OnDelete(DeleteBehavior.Restrict);
+            workout.HasOne(x => x.Goal).WithMany().HasForeignKey(x => x.GoalId).OnDelete(DeleteBehavior.Restrict);
             workout.ToTable(t =>
             {
                 t.HasCheckConstraint("CK_Workout_Duration", "\"DurationMinutes\" BETWEEN 1 AND 1440");
-                t.HasCheckConstraint("CK_Workout_Type", "\"Type\" BETWEEN 1 AND 6");
                 t.HasCheckConstraint("CK_Workout_Difficulty", "\"Difficulty\" BETWEEN 1 AND 3");
-                t.HasCheckConstraint("CK_Workout_Goal", "\"Goal\" BETWEEN 1 AND 4");
                 t.HasCheckConstraint("CK_Workout_Calories", "\"Calories\" BETWEEN 1 AND 5000");
             });
         });
@@ -142,13 +176,13 @@ public sealed class FeelGoodDb(DbContextOptions<FeelGoodDb> options) : DbContext
             plan.Property(x => x.Description).HasMaxLength(4000).IsRequired();
             plan.Property(x => x.MealSchedule).HasMaxLength(4000).IsRequired();
             plan.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+            plan.HasOne(x => x.DietType).WithMany().HasForeignKey(x => x.DietTypeId).OnDelete(DeleteBehavior.Restrict);
+            plan.HasOne(x => x.Goal).WithMany().HasForeignKey(x => x.GoalId).OnDelete(DeleteBehavior.Restrict);
             plan.HasMany(x => x.Meals).WithOne().HasForeignKey(x => x.NutritionPlanId).OnDelete(DeleteBehavior.Cascade);
             plan.ToTable(t =>
             {
                 t.HasCheckConstraint("CK_NutritionPlan_Duration", "\"DurationDays\" BETWEEN 1 AND 365");
                 t.HasCheckConstraint("CK_NutritionPlan_Calories", "\"DailyCalories\" BETWEEN 1 AND 10000");
-                t.HasCheckConstraint("CK_NutritionPlan_DietType", "\"DietType\" BETWEEN 1 AND 7");
-                t.HasCheckConstraint("CK_NutritionPlan_Goal", "\"Goal\" BETWEEN 1 AND 4");
             });
         });
         model.Entity<Enrollment>(enrollment =>
@@ -169,11 +203,11 @@ public sealed class FeelGoodDb(DbContextOptions<FeelGoodDb> options) : DbContext
         {
             log.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Restrict);
             log.HasOne<Workout>().WithMany().HasForeignKey(x => x.WorkoutId).OnDelete(DeleteBehavior.Restrict);
+            log.HasOne(x => x.Type).WithMany().HasForeignKey(x => x.TypeId).OnDelete(DeleteBehavior.Restrict);
             log.Property(x => x.Name).HasMaxLength(120);
             log.HasIndex(x => new { x.AccountId, x.Day });
             log.ToTable(t =>
             {
-                t.HasCheckConstraint("CK_WorkoutLog_Type", "\"Type\" BETWEEN 1 AND 6");
                 t.HasCheckConstraint("CK_WorkoutLog_Duration", "\"DurationMinutes\" BETWEEN 1 AND 1440");
                 t.HasCheckConstraint("CK_WorkoutLog_Calories", "\"Calories\" BETWEEN 1 AND 5000");
             });
@@ -273,10 +307,12 @@ public sealed class FeelGoodDb(DbContextOptions<FeelGoodDb> options) : DbContext
 public sealed class WorkoutStore(FeelGoodDb db) : IWorkouts
 {
     private Expression<Func<Workout, WorkoutDto>> Project =>
-        x => new(x.Id, x.Name, x.Description, x.DurationMinutes, x.Type, x.Difficulty, x.Goal, x.Calories,
+        x => new(x.Id, x.Name, x.Description, x.DurationMinutes, x.TypeId, x.Type.Name, x.Difficulty,
+            x.GoalId, x.Goal!.Name, x.Calories,
             x.Premium, x.Published, x.CreatedAt,
             db.Enrollments.Count(e => e.WorkoutId == x.Id && e.Status == EnrollmentStatus.Active),
-            db.VisibleRatings.Where(r => r.WorkoutId == x.Id).Average(r => (double?)r.Score));
+            db.VisibleRatings.Where(r => r.WorkoutId == x.Id).Average(r => (double?)r.Score),
+            db.ContentImages.Where(i => i.WorkoutId == x.Id).Select(i => (DateTime?)i.UpdatedAt).FirstOrDefault());
 
     private IQueryable<Workout> Visible(bool includeDrafts) =>
         db.Workouts.AsNoTracking().Where(x => x.DeletedAt == null && (includeDrafts || x.Published));
@@ -292,9 +328,9 @@ public sealed class WorkoutStore(FeelGoodDb db) : IWorkouts
             var term = filter.Search.Trim().ToLowerInvariant();
             query = query.Where(x => x.Name.ToLower().Contains(term));
         }
-        if (filter.Type is { } type) query = query.Where(x => x.Type == type);
+        if (filter.TypeId is { } type) query = query.Where(x => x.TypeId == type);
         if (filter.Difficulty is { } difficulty) query = query.Where(x => x.Difficulty == difficulty);
-        if (filter.Goal is { } goal) query = query.Where(x => x.Goal == goal);
+        if (filter.GoalId is { } goal) query = query.Where(x => x.GoalId == goal);
 
         var total = await query.CountAsync(ct);
         var items = await query.OrderBy(x => x.Name).ThenBy(x => x.Id)
@@ -308,7 +344,7 @@ public sealed class WorkoutStore(FeelGoodDb db) : IWorkouts
     public async Task<WorkoutDto> Create(WorkoutInput input, CancellationToken ct)
     {
         var workout = new Workout { Name = "", Description = "", CreatedAt = DateTime.UtcNow };
-        Apply(workout, input);
+        await Apply(workout, input, ct);
         db.Workouts.Add(workout);
         await Save(workout, ct);
         return (await Get(workout.Id, true, ct))!;
@@ -318,7 +354,7 @@ public sealed class WorkoutStore(FeelGoodDb db) : IWorkouts
     {
         var workout = await Find(id, ct);
         if (workout is null) return false;
-        Apply(workout, input);
+        await Apply(workout, input, ct);
         await Save(workout, ct);
         return true;
     }
@@ -346,17 +382,20 @@ public sealed class WorkoutStore(FeelGoodDb db) : IWorkouts
     {
         var announce = workout.Published && workout.AnnouncedAt is null;
         if (announce) workout.AnnouncedAt = DateTime.UtcNow;
-        return db.SaveAndAnnounce(announce, "Novi trening", workout.Name + (workout.Premium ? " (Premium)" : "") + " je dostupan u katalogu.", ct);
+        return db.SaveAndAnnounce(announce, "Novi trening", workout.Name + (workout.Premium ? " (Premium)" : "") + " je dostupan u katalogu.",
+            workout, null, ct);
     }
 
-    private static void Apply(Workout workout, WorkoutInput input)
+    private async Task Apply(Workout workout, WorkoutInput input, CancellationToken ct)
     {
+        await db.RequireReference<WorkoutType>(input.TypeId, ct);
+        await db.RequireReference<FitnessGoal>(input.GoalId, ct);
         workout.Name = input.Name.Trim();
         workout.Description = input.Description.Trim();
         workout.DurationMinutes = input.DurationMinutes;
-        workout.Type = input.Type;
+        workout.TypeId = input.TypeId;
         workout.Difficulty = input.Difficulty;
-        workout.Goal = input.Goal;
+        workout.GoalId = input.GoalId;
         workout.Calories = input.Calories;
         workout.Premium = input.Premium;
         workout.Published = input.Published;

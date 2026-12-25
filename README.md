@@ -3,7 +3,7 @@
 Fitness and wellness platform, a seminar project for Razvoj softvera II (FIT
 Mostar). Members use the mobile app; administrators and trainers use the
 desktop app. How recommendations work is described in
-[docs/Sistem-preporuke.md](docs/Sistem-preporuke.md) (Bosnian).
+[docs/recommender-dokumentacija.md](docs/recommender-dokumentacija.md) (Bosnian).
 
 | Part | Technology | Folder |
 | --- | --- | --- |
@@ -41,7 +41,8 @@ only the backend.
 
 1. Copy `.env.example` to `.env`. Fill `POSTGRES_PASSWORD` (letters and digits),
    `JWT_KEY` (at least 32 characters) and the three `DEMO_..._PASSWORD` values.
-   The rest can stay empty.
+   The rest can stay as it is. When you change `API_PORT`, use the same port in
+   `API_BASE_URL` below.
 2. Run `docker compose up -d --build` in this folder.
 3. Check that `http://localhost:5080/health` answers.
 4. Start the apps:
@@ -97,6 +98,11 @@ and trainers there, edit, activate or deactivate them and see their history.
 Deleting an account removes personal data for good; payments, bookings,
 messages and ratings stay without the person's name.
 
+**Šifarnici** holds the lists used in forms and filters: workout types, diet
+types, goals and trainer specialties. Entries that are in use can be renamed
+but not deleted. Workouts and plans can have a picture, which members see in
+the catalog, recommendations and notices; it is chosen while editing them.
+
 **Kontrolna tabla** shows current numbers and monthly charts of new members,
 bookings, sold memberships and revenue. **Ocjene** hides unsuitable ratings
 from averages and recommendations. **Postavke** controls membership sales,
@@ -108,7 +114,7 @@ totals and minutes for the current week.
 
 Workouts and plans marked **Premium** show their details only to members with a
 membership. Members buy one in **Članarina** and pay on Stripe's page in the
-browser. A membership does not renew by itself; buying again adds the days.
+browser, which then returns them to the Android app. A membership does not renew by itself; buying again adds the days.
 Members can request a refund, and administrators edit prices and decide on
 refunds in **Članarine**.
 
@@ -156,8 +162,8 @@ printed `whsec_...` value to `STRIPE_WEBHOOK_SECRET`.
 
 The API saves each email request in the database and hands it over to
 RabbitMQ. The separate worker (`FeelGood.Worker`) takes it from there and
-sends it. A failed email is tried five times, 30 seconds apart, and then kept
-for a week in the `feelgood.email.failed` queue.
+sends it. A failed email is tried five times, waiting 10, 20, 40 and 80 seconds
+in between, and then kept for a week in the `feelgood.emails.failed` queue.
 
 Without further settings, all emails arrive in a local test mailbox at
 `http://localhost:8025` and nothing leaves the computer. For real delivery,
@@ -172,6 +178,21 @@ and never touch your own data:
 
     docker compose --profile test run --rm --build tests
     docker compose --profile test rm -sf test-database test-rabbitmq
+
+## Submission
+
+1. Pack `.env` into a password-protected ZIP and commit only the ZIP. The
+   command asks for the password:
+
+   ~~~sh
+   zip -e .env-tajne.zip .env
+   ~~~
+
+2. Build the release APK and the Windows app as described above. Put the APK and
+   the whole Windows `Release` folder into `fit-build-YYYY-MM-DD.zip`.
+3. On GitHub, create a draft release with a tag like `predaja-YYYY-MM-DD`, add
+   the ZIP and publish it.
+4. Submit the link to that release and the password on DLWMS.
 
 ## Known limits
 

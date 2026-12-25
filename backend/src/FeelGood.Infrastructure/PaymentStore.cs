@@ -26,9 +26,13 @@ public sealed class PaymentStore(FeelGoodDb db, IPaymentGateway gateway, ILogger
 
     // Plans
 
-    public async Task<IReadOnlyList<MembershipPlanDto>> Plans(bool includeInactive, CancellationToken ct) =>
-        await db.MembershipPlans.AsNoTracking().Where(x => includeInactive || x.Active)
-            .OrderBy(x => x.Price).ThenBy(x => x.Id).Select(ProjectPlan).ToListAsync(ct);
+    public async Task<Page<MembershipPlanDto>> Plans(bool includeInactive, int page, int size, CancellationToken ct)
+    {
+        var query = db.MembershipPlans.AsNoTracking().Where(x => includeInactive || x.Active);
+        var total = await query.CountAsync(ct);
+        return new(await query.OrderBy(x => x.Price).ThenBy(x => x.Id).Skip((page - 1) * size).Take(size).Select(ProjectPlan).ToListAsync(ct),
+            total, page, size);
+    }
 
     public async Task<int> AddPlan(MembershipPlanInput input, CancellationToken ct)
     {
@@ -111,8 +115,8 @@ public sealed class PaymentStore(FeelGoodDb db, IPaymentGateway gateway, ILogger
     /// <returns>The address of the Stripe page, or null when the plan is not for sale.</returns>
     public async Task<(int PaymentId, string Url)?> Checkout(string owner, int planId, string returnUrl, CancellationToken ct)
     {
-        if (!gateway.Enabled) throw new PaymentProblem("Plaćanje još nije podešeno.", true);
-        if (!await Selling(ct)) throw new PaymentProblem("Kupovina članarine trenutno nije moguća.");
+        if (!gateway.Enabled) throw new ServiceUnavailableException("Plaćanje još nije podešeno.");
+        if (!await Selling(ct)) throw new BusinessException("Kupovina članarine trenutno nije moguća.");
         var plan = await db.MembershipPlans.AsNoTracking().SingleOrDefaultAsync(x => x.Id == planId && x.Active, ct);
         if (plan is null) return null;
 
@@ -126,7 +130,7 @@ public sealed class PaymentStore(FeelGoodDb db, IPaymentGateway gateway, ILogger
         {
             var existing = await Ask(() => gateway.Get(open.StripeSessionId!, ct));
             await Settle(existing.SessionId, existing.State, existing.PaymentIntentId, ct);
-            if (existing.State == CheckoutState.Paid) throw new PaymentProblem("Ova uplata je već završena.");
+            if (existing.State == CheckoutState.Paid) throw new BusinessException("Ova uplata je već završena.");
             if (existing is { State: CheckoutState.Open, Url: { } openUrl }) return (open.Id, openUrl);
         }
 
@@ -150,7 +154,7 @@ public sealed class PaymentStore(FeelGoodDb db, IPaymentGateway gateway, ILogger
             log.LogWarning(ex, "Stripe checkout failed for payment {Payment}.", payment.Id);
             payment.Status = PaymentStatus.Expired;
             await db.SaveChangesAsync(ct);
-            throw new PaymentProblem(Unavailable, true);
+            throw new ServiceUnavailableException(Unavailable);
         }
     }
 
@@ -212,12 +216,12 @@ public sealed class PaymentStore(FeelGoodDb db, IPaymentGateway gateway, ILogger
         var status = await db.Payments.Where(x => x.Id == id && x.AccountId == owner)
             .Select(x => (PaymentStatus?)x.Status).SingleOrDefaultAsync(ct);
         if (status is null) return false;
-        if (status != PaymentStatus.Paid) throw new PaymentProblem("Povrat je moguć samo za plaćenu članarinu.");
+        if (status != PaymentStatus.Paid) throw new BusinessException("Povrat je moguć samo za plaćenu članarinu.");
         db.RefundRequests.Add(new() { PaymentId = id, Reason = reason.Trim(), CreatedAt = DateTime.UtcNow });
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
-            throw new PaymentProblem("Zahtjev za povrat je već poslan.");
+            throw new BusinessException("Zahtjev za povrat je već poslan.");
         }
         return true;
     }
@@ -228,10 +232,10 @@ public sealed class PaymentStore(FeelGoodDb db, IPaymentGateway gateway, ILogger
         // Approval is saved before Stripe is called, so nobody can reject a refund that is under way.
         var found = await InTransaction(() => Apply(x => x.Id == paymentId, async payment =>
         {
-            var request = await OpenRequest(payment.Id, ct) ?? throw new PaymentProblem("Nema otvorenog zahtjeva za povrat.");
+            var request = await OpenRequest(payment.Id, ct) ?? throw new BusinessException("Nema otvorenog zahtjeva za povrat.");
             if (!decision.Approve && request.Status == RefundStatus.Approved)
-                throw new PaymentProblem("Povrat je već odobren i čeka potvrdu Stripe servisa.");
-            if (decision.Approve && !gateway.Enabled) throw new PaymentProblem("Plaćanje još nije podešeno.", true);
+                throw new BusinessException("Povrat je već odobren i čeka potvrdu Stripe servisa.");
+            if (decision.Approve && !gateway.Enabled) throw new ServiceUnavailableException("Plaćanje još nije podešeno.");
             request.AdminNote = string.IsNullOrWhiteSpace(decision.Note) ? null : decision.Note.Trim();
             request.ResolvedById = admin;
             if (decision.Approve)
@@ -251,7 +255,7 @@ public sealed class PaymentStore(FeelGoodDb db, IPaymentGateway gateway, ILogger
         catch (GatewayError ex)
         {
             log.LogWarning(ex, "Stripe refund failed for payment {Payment}.", paymentId);
-            if (!ex.Declined) throw new PaymentProblem("Stripe nije potvrdio povrat. Odobrite ga ponovo.", true);
+            if (!ex.Declined) throw new ServiceUnavailableException("Stripe nije potvrdio povrat. Odobrite ga ponovo.");
             await InTransaction(() => Apply(x => x.Id == paymentId, async payment =>
             {
                 if (await OpenRequest(payment.Id, ct) is not { } request || payment.Status != PaymentStatus.Paid) return;
@@ -259,7 +263,7 @@ public sealed class PaymentStore(FeelGoodDb db, IPaymentGateway gateway, ILogger
                 request.ResolvedById = null;
                 request.Attempt++;
             }, ct), ct);
-            throw new PaymentProblem("Stripe je odbio povrat. Provjerite uplatu u Stripe panelu.", true);
+            throw new ServiceUnavailableException("Stripe je odbio povrat. Provjerite uplatu u Stripe panelu.");
         }
         await InTransaction(() => Apply(x => x.Id == paymentId, payment => MarkRefunded(payment, refund, ct), ct), ct);
         return true;
@@ -303,7 +307,7 @@ public sealed class PaymentStore(FeelGoodDb db, IPaymentGateway gateway, ILogger
     private static async Task<T> Ask<T>(Func<Task<T>> question)
     {
         try { return await question(); }
-        catch (GatewayError) { throw new PaymentProblem(Unavailable, true); }
+        catch (GatewayError) { throw new ServiceUnavailableException(Unavailable); }
     }
 
     /// <summary>Changes one payment while its member's row is locked. Needs an open transaction.</summary>

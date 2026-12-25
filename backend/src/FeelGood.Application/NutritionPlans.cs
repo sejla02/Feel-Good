@@ -11,8 +11,8 @@ public sealed record MealInput(
     [Range(0.0, 500.0)] decimal CarbsG,
     [Range(0.0, 500.0)] decimal FatG);
 public sealed record NutritionPlanDto(int Id, string Name, string Description, int DurationDays, int DailyCalories,
-    string MealSchedule, DietType DietType, FitnessGoal? Goal, bool Premium, bool Published, DateTime CreatedAt,
-    int Enrolled, double? Rating,
+    string MealSchedule, int DietTypeId, string DietType, int? GoalId, string? Goal, bool Premium, bool Published, DateTime CreatedAt,
+    int Enrolled, double? Rating, DateTime? ImageUpdatedAt,
     IReadOnlyList<MealDto> Meals)
 {
     /// <summary>Premium content shown to a member without a membership; the details are left out.</summary>
@@ -27,11 +27,11 @@ public sealed record NutritionPlanInput(
     [Range(1, 10000)] int DailyCalories,
     [Required, StringLength(4000)] string MealSchedule,
     bool Published,
-    [EnumDataType(typeof(DietType))] DietType DietType = DietType.Other,
-    [EnumDataType(typeof(FitnessGoal))] FitnessGoal? Goal = null,
+    [Range(1, int.MaxValue)] int DietTypeId = DietType.Other,
+    int? GoalId = null,
     bool Premium = false,
     [MaxLength(12)] IReadOnlyList<MealInput>? Meals = null);
-public sealed record NutritionPlanFilter(string? Search = null, DietType? DietType = null, FitnessGoal? Goal = null);
+public sealed record NutritionPlanFilter(string? Search = null, int? DietTypeId = null, int? GoalId = null);
 
 public interface INutritionPlans
 {

@@ -10,20 +10,20 @@ public sealed class BosnianValidation : IDisplayMetadataProvider, IValidationMet
     {
         ["Username"] = "Korisničko ime", ["Password"] = "Lozinka", ["Email"] = "Email",
         ["FirstName"] = "Ime", ["LastName"] = "Prezime", ["BirthDate"] = "Datum rođenja",
-        ["Goal"] = "Cilj", ["Sex"] = "Spol", ["HeightCm"] = "Visina", ["WeightKg"] = "Težina",
+        ["GoalId"] = "Cilj", ["Sex"] = "Spol", ["HeightCm"] = "Visina", ["WeightKg"] = "Težina",
         ["Name"] = "Naziv", ["Description"] = "Opis", ["DurationMinutes"] = "Trajanje u minutama",
         ["DurationDays"] = "Trajanje u danima", ["DailyCalories"] = "Dnevni unos kalorija",
         ["MealSchedule"] = "Raspored obroka", ["TrainerId"] = "Trener", ["SlotId"] = "Termin",
         ["Reason"] = "Razlog", ["Body"] = "Poruka", ["Interests"] = "Interesi", ["Score"] = "Ocjena",
-        ["Type"] = "Vrsta", ["Difficulty"] = "Nivo", ["DietType"] = "Vrsta ishrane", ["Calories"] = "Kalorije",
+        ["TypeId"] = "Vrsta", ["Difficulty"] = "Nivo", ["DietTypeId"] = "Vrsta ishrane", ["Calories"] = "Kalorije",
         ["Kind"] = "Vrsta sadržaja", ["ContentId"] = "Sadržaj", ["Day"] = "Datum",
         ["Price"] = "Cijena", ["Note"] = "Napomena", ["PlanId"] = "Članarina",
         ["Meals"] = "Obroci", ["ProteinG"] = "Proteini", ["CarbsG"] = "Ugljikohidrati", ["FatG"] = "Masti",
         ["Login"] = "Korisničko ime ili email", ["Code"] = "Kod", ["CurrentPassword"] = "Trenutna lozinka",
-        ["NewPassword"] = "Nova lozinka", ["Role"] = "Uloga", ["Specialty"] = "Specijalnost", ["RecommendationsPerKind"] = "Broj preporuka",
+        ["NewPassword"] = "Nova lozinka", ["Role"] = "Uloga", ["SpecialtyId"] = "Specijalnost", ["RecommendationsPerKind"] = "Broj preporuka",
         ["InterestWeight"] = "Interesi", ["GoalWeight"] = "Cilj", ["ActivityWeight"] = "Aktivnost",
         ["RatingWeight"] = "Ocjene", ["BmiWeight"] = "BMI", ["LevelWeight"] = "Nivo", ["PopularityWeight"] = "Popularnost",
-        ["Search"] = "Pretraga", ["Page"] = "Stranica", ["Size"] = "Broj zapisa"
+        ["BmiEffect"] = "Preporuka prema BMI-ju", ["Search"] = "Pretraga", ["Page"] = "Stranica", ["Size"] = "Broj zapisa"
     };
 
     public void CreateDisplayMetadata(DisplayMetadataProviderContext context)

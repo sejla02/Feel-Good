@@ -52,7 +52,7 @@ namespace FeelGood.Infrastructure.Migrations
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)");
 
-                    b.Property<int?>("Goal")
+                    b.Property<int?>("GoalId")
                         .HasColumnType("integer");
 
                     b.Property<decimal?>("HeightCm")
@@ -79,7 +79,7 @@ namespace FeelGood.Infrastructure.Migrations
                     b.Property<int?>("Sex")
                         .HasColumnType("integer");
 
-                    b.Property<int?>("Specialty")
+                    b.Property<int?>("SpecialtyId")
                         .HasColumnType("integer");
 
                     b.Property<string>("Username")
@@ -92,18 +92,18 @@ namespace FeelGood.Infrastructure.Migrations
                     b.HasIndex("Email")
                         .IsUnique();
 
+                    b.HasIndex("GoalId");
+
+                    b.HasIndex("SpecialtyId");
+
                     b.HasIndex("Username")
                         .IsUnique();
 
                     b.ToTable("Accounts", t =>
                         {
-                            t.HasCheckConstraint("CK_Account_Goal", "\"Goal\" BETWEEN 1 AND 4");
-
                             t.HasCheckConstraint("CK_Account_Height", "\"HeightCm\" BETWEEN 50 AND 250");
 
                             t.HasCheckConstraint("CK_Account_Sex", "\"Sex\" BETWEEN 1 AND 2");
-
-                            t.HasCheckConstraint("CK_Account_Specialty", "\"Specialty\" BETWEEN 1 AND 3");
                         });
                 });
 
@@ -278,6 +278,46 @@ namespace FeelGood.Infrastructure.Migrations
                     b.ToTable("ConsultationSlots");
                 });
 
+            modelBuilder.Entity("FeelGood.Domain.ContentImage", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<int?>("NutritionPlanId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("WorkoutId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NutritionPlanId")
+                        .IsUnique();
+
+                    b.HasIndex("WorkoutId")
+                        .IsUnique();
+
+                    b.ToTable("ContentImages", t =>
+                        {
+                            t.HasCheckConstraint("CK_ContentImage_Content", "(\"WorkoutId\" IS NULL) <> (\"NutritionPlanId\" IS NULL)");
+                        });
+                });
+
             modelBuilder.Entity("FeelGood.Domain.ContentRating", b =>
                 {
                     b.Property<int>("Id")
@@ -318,6 +358,65 @@ namespace FeelGood.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("ContentRatings");
+                });
+
+            modelBuilder.Entity("FeelGood.Domain.DietType", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+                    NpgsqlPropertyBuilderExtensions.HasIdentityOptions(b.Property<int>("Id"), 101L, null, null, null, null, null);
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("DietTypes");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Name = "Uravnotežena"
+                        },
+                        new
+                        {
+                            Id = 2,
+                            Name = "Mediteranska"
+                        },
+                        new
+                        {
+                            Id = 3,
+                            Name = "Vegetarijanska"
+                        },
+                        new
+                        {
+                            Id = 4,
+                            Name = "Veganska"
+                        },
+                        new
+                        {
+                            Id = 5,
+                            Name = "Keto"
+                        },
+                        new
+                        {
+                            Id = 6,
+                            Name = "Visokoproteinska"
+                        },
+                        new
+                        {
+                            Id = 7,
+                            Name = "Ostalo"
+                        });
                 });
 
             modelBuilder.Entity("FeelGood.Domain.Enrollment", b =>
@@ -369,6 +468,57 @@ namespace FeelGood.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("FeelGood.Domain.FitnessGoal", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+                    NpgsqlPropertyBuilderExtensions.HasIdentityOptions(b.Property<int>("Id"), 101L, null, null, null, null, null);
+
+                    b.Property<int>("BmiEffect")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("FitnessGoals");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            BmiEffect = 1,
+                            Name = "Smanjiti težinu"
+                        },
+                        new
+                        {
+                            Id = 2,
+                            BmiEffect = 2,
+                            Name = "Povećati mišićnu masu"
+                        },
+                        new
+                        {
+                            Id = 3,
+                            BmiEffect = 0,
+                            Name = "Održati kondiciju"
+                        },
+                        new
+                        {
+                            Id = 4,
+                            BmiEffect = 0,
+                            Name = "Unaprijediti zdravlje"
+                        });
+                });
+
             modelBuilder.Entity("FeelGood.Domain.MemberNotice", b =>
                 {
                     b.Property<int>("Id")
@@ -388,6 +538,9 @@ namespace FeelGood.Infrastructure.Migrations
                     b.Property<int>("Kind")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("NutritionPlanId")
+                        .HasColumnType("integer");
+
                     b.Property<string>("OwnerId")
                         .IsRequired()
                         .HasColumnType("character varying(128)");
@@ -400,7 +553,14 @@ namespace FeelGood.Infrastructure.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
 
+                    b.Property<int?>("WorkoutId")
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("NutritionPlanId");
+
+                    b.HasIndex("WorkoutId");
 
                     b.HasIndex("OwnerId", "At");
 
@@ -561,13 +721,13 @@ namespace FeelGood.Infrastructure.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)");
 
-                    b.Property<int>("DietType")
+                    b.Property<int>("DietTypeId")
                         .HasColumnType("integer");
 
                     b.Property<int>("DurationDays")
                         .HasColumnType("integer");
 
-                    b.Property<int?>("Goal")
+                    b.Property<int?>("GoalId")
                         .HasColumnType("integer");
 
                     b.Property<string>("MealSchedule")
@@ -588,15 +748,15 @@ namespace FeelGood.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("DietTypeId");
+
+                    b.HasIndex("GoalId");
+
                     b.ToTable("NutritionPlans", t =>
                         {
                             t.HasCheckConstraint("CK_NutritionPlan_Calories", "\"DailyCalories\" BETWEEN 1 AND 10000");
 
-                            t.HasCheckConstraint("CK_NutritionPlan_DietType", "\"DietType\" BETWEEN 1 AND 7");
-
                             t.HasCheckConstraint("CK_NutritionPlan_Duration", "\"DurationDays\" BETWEEN 1 AND 365");
-
-                            t.HasCheckConstraint("CK_NutritionPlan_Goal", "\"Goal\" BETWEEN 1 AND 4");
                         });
                 });
 
@@ -929,6 +1089,45 @@ namespace FeelGood.Infrastructure.Migrations
                     b.ToTable("StripeEvents");
                 });
 
+            modelBuilder.Entity("FeelGood.Domain.TrainerSpecialty", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+                    NpgsqlPropertyBuilderExtensions.HasIdentityOptions(b.Property<int>("Id"), 101L, null, null, null, null, null);
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("TrainerSpecialties");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Name = "Fitness"
+                        },
+                        new
+                        {
+                            Id = 2,
+                            Name = "Ishrana"
+                        },
+                        new
+                        {
+                            Id = 3,
+                            Name = "Medicina"
+                        });
+                });
+
             modelBuilder.Entity("FeelGood.Domain.Workout", b =>
                 {
                     b.Property<int>("Id")
@@ -962,7 +1161,7 @@ namespace FeelGood.Infrastructure.Migrations
                     b.Property<int>("DurationMinutes")
                         .HasColumnType("integer");
 
-                    b.Property<int?>("Goal")
+                    b.Property<int?>("GoalId")
                         .HasColumnType("integer");
 
                     b.Property<string>("Name")
@@ -976,10 +1175,14 @@ namespace FeelGood.Infrastructure.Migrations
                     b.Property<bool>("Published")
                         .HasColumnType("boolean");
 
-                    b.Property<int>("Type")
+                    b.Property<int>("TypeId")
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("GoalId");
+
+                    b.HasIndex("TypeId");
 
                     b.ToTable("Workouts", t =>
                         {
@@ -988,10 +1191,6 @@ namespace FeelGood.Infrastructure.Migrations
                             t.HasCheckConstraint("CK_Workout_Difficulty", "\"Difficulty\" BETWEEN 1 AND 3");
 
                             t.HasCheckConstraint("CK_Workout_Duration", "\"DurationMinutes\" BETWEEN 1 AND 1440");
-
-                            t.HasCheckConstraint("CK_Workout_Goal", "\"Goal\" BETWEEN 1 AND 4");
-
-                            t.HasCheckConstraint("CK_Workout_Type", "\"Type\" BETWEEN 1 AND 6");
                         });
                 });
 
@@ -1024,13 +1223,15 @@ namespace FeelGood.Infrastructure.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
 
-                    b.Property<int>("Type")
+                    b.Property<int>("TypeId")
                         .HasColumnType("integer");
 
                     b.Property<int?>("WorkoutId")
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TypeId");
 
                     b.HasIndex("WorkoutId");
 
@@ -1041,9 +1242,87 @@ namespace FeelGood.Infrastructure.Migrations
                             t.HasCheckConstraint("CK_WorkoutLog_Calories", "\"Calories\" BETWEEN 1 AND 5000");
 
                             t.HasCheckConstraint("CK_WorkoutLog_Duration", "\"DurationMinutes\" BETWEEN 1 AND 1440");
-
-                            t.HasCheckConstraint("CK_WorkoutLog_Type", "\"Type\" BETWEEN 1 AND 6");
                         });
+                });
+
+            modelBuilder.Entity("FeelGood.Domain.WorkoutType", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+                    NpgsqlPropertyBuilderExtensions.HasIdentityOptions(b.Property<int>("Id"), 101L, null, null, null, null, null);
+
+                    b.Property<int>("BmiEffect")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("WorkoutTypes");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            BmiEffect = 2,
+                            Name = "Snaga"
+                        },
+                        new
+                        {
+                            Id = 2,
+                            BmiEffect = 1,
+                            Name = "Kardio"
+                        },
+                        new
+                        {
+                            Id = 3,
+                            BmiEffect = 0,
+                            Name = "HIIT"
+                        },
+                        new
+                        {
+                            Id = 4,
+                            BmiEffect = 1,
+                            Name = "Mobilnost"
+                        },
+                        new
+                        {
+                            Id = 5,
+                            BmiEffect = 0,
+                            Name = "Joga"
+                        },
+                        new
+                        {
+                            Id = 6,
+                            BmiEffect = 0,
+                            Name = "Ostalo"
+                        });
+                });
+
+            modelBuilder.Entity("FeelGood.Domain.Account", b =>
+                {
+                    b.HasOne("FeelGood.Domain.FitnessGoal", "Goal")
+                        .WithMany()
+                        .HasForeignKey("GoalId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("FeelGood.Domain.TrainerSpecialty", "Specialty")
+                        .WithMany()
+                        .HasForeignKey("SpecialtyId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Goal");
+
+                    b.Navigation("Specialty");
                 });
 
             modelBuilder.Entity("FeelGood.Domain.AccountPhoto", b =>
@@ -1128,6 +1407,19 @@ namespace FeelGood.Infrastructure.Migrations
                     b.Navigation("Trainer");
                 });
 
+            modelBuilder.Entity("FeelGood.Domain.ContentImage", b =>
+                {
+                    b.HasOne("FeelGood.Domain.NutritionPlan", null)
+                        .WithOne()
+                        .HasForeignKey("FeelGood.Domain.ContentImage", "NutritionPlanId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("FeelGood.Domain.Workout", null)
+                        .WithOne()
+                        .HasForeignKey("FeelGood.Domain.ContentImage", "WorkoutId")
+                        .OnDelete(DeleteBehavior.Cascade);
+                });
+
             modelBuilder.Entity("FeelGood.Domain.ContentRating", b =>
                 {
                     b.HasOne("FeelGood.Domain.Account", null)
@@ -1172,11 +1464,21 @@ namespace FeelGood.Infrastructure.Migrations
 
             modelBuilder.Entity("FeelGood.Domain.MemberNotice", b =>
                 {
+                    b.HasOne("FeelGood.Domain.NutritionPlan", null)
+                        .WithMany()
+                        .HasForeignKey("NutritionPlanId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("FeelGood.Domain.Account", null)
                         .WithMany()
                         .HasForeignKey("OwnerId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("FeelGood.Domain.Workout", null)
+                        .WithMany()
+                        .HasForeignKey("WorkoutId")
+                        .OnDelete(DeleteBehavior.SetNull);
                 });
 
             modelBuilder.Entity("FeelGood.Domain.Membership", b =>
@@ -1201,6 +1503,24 @@ namespace FeelGood.Infrastructure.Migrations
                         .HasForeignKey("NutritionPlanId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("FeelGood.Domain.NutritionPlan", b =>
+                {
+                    b.HasOne("FeelGood.Domain.DietType", "DietType")
+                        .WithMany()
+                        .HasForeignKey("DietTypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("FeelGood.Domain.FitnessGoal", "Goal")
+                        .WithMany()
+                        .HasForeignKey("GoalId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("DietType");
+
+                    b.Navigation("Goal");
                 });
 
             modelBuilder.Entity("FeelGood.Domain.OutboxMessage", b =>
@@ -1277,6 +1597,24 @@ namespace FeelGood.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("FeelGood.Domain.Workout", b =>
+                {
+                    b.HasOne("FeelGood.Domain.FitnessGoal", "Goal")
+                        .WithMany()
+                        .HasForeignKey("GoalId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("FeelGood.Domain.WorkoutType", "Type")
+                        .WithMany()
+                        .HasForeignKey("TypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Goal");
+
+                    b.Navigation("Type");
+                });
+
             modelBuilder.Entity("FeelGood.Domain.WorkoutLog", b =>
                 {
                     b.HasOne("FeelGood.Domain.Account", null)
@@ -1285,10 +1623,18 @@ namespace FeelGood.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("FeelGood.Domain.WorkoutType", "Type")
+                        .WithMany()
+                        .HasForeignKey("TypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("FeelGood.Domain.Workout", null)
                         .WithMany()
                         .HasForeignKey("WorkoutId")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Type");
                 });
 
             modelBuilder.Entity("FeelGood.Domain.ConsultationBooking", b =>

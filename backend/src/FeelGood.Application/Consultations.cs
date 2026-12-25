@@ -13,4 +13,3 @@ public sealed record TrainerOption(string Id, string Name);
 public sealed record SlotDto(int Id, string Trainer, DateTime StartsAt, DateTime EndsAt, bool Editable);
 public sealed record BookingEvent(BookingStatus Status, DateTime At, string Actor, string? Reason);
 public sealed record BookingDto(int Id, string Member, SlotDto Slot, BookingStatus Status, string? Reason);
-public sealed class ConsultationConflict(string message) : Exception(message);

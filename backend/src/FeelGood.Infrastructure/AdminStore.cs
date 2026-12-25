@@ -160,16 +160,16 @@ public sealed class AdminStore(FeelGoodDb db, ConsultationStore consultations)
         db.ChangeTracker.Clear();
         var account = await db.Accounts.SingleOrDefaultAsync(x => x.Id == id && x.DeletedAt == null, ct);
         if (account is null) return false;
-        if (account.Role == AccountRoles.Admin) throw new AdministrationProblem("Administratorski račun je zaštićen.");
+        if (account.Role == AccountRoles.Admin) throw new BusinessException("Administratorski račun je zaštićen.");
         if (await db.RefundRequests.Where(PaymentStore.OpenRefund).AnyAsync(x => db.Payments.Any(p => p.Id == x.PaymentId && p.AccountId == id), ct))
-            throw new AdministrationProblem("Korisnik ima otvoren zahtjev za povrat novca. Prvo ga riješite.");
+            throw new BusinessException("Korisnik ima otvoren zahtjev za povrat novca. Prvo ga riješite.");
 
         var now = DateTime.UtcNow;
         await consultations.CloseAll(id, admin, ct);
         account.Username = "obrisan-" + Guid.NewGuid().ToString("N")[..16];
         account.Email = account.Username + "@deleted.invalid";
         (account.FirstName, account.LastName) = ("Obrisan", "korisnik");
-        (account.BirthDate, account.Goal, account.Sex, account.HeightCm, account.Specialty) = (null, null, null, null, null);
+        (account.BirthDate, account.GoalId, account.Sex, account.HeightCm, account.SpecialtyId) = (null, null, null, null, null);
         (account.PasswordHash, account.Active, account.DeletedAt) = ("", false, now);
         await db.SaveChangesAsync(ct);
 

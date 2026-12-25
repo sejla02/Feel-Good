@@ -143,7 +143,7 @@ public sealed class MessagingTests(ApiFixture fixture)
         using var admin = await fixture.Admin();
         var title = "Najava " + Guid.NewGuid().ToString("N")[..8];
         async Task<int> Count() => (await Notices(member, "&kind=3")).Count(x => x.GetProperty("body").GetString()!.StartsWith(title));
-        object Workout(bool published) => new { name = title, description = "Opis", durationMinutes = 20, type = 1, difficulty = 1, goal = 1, published };
+        object Workout(bool published) => new { name = title, description = "Opis", durationMinutes = 20, typeId = 1, difficulty = 1, goalId = 1, published };
 
         var created = await admin.PostAsJsonAsync("/api/workouts", Workout(false));
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
@@ -172,7 +172,7 @@ public sealed class MessagingTests(ApiFixture fixture)
             var response = await admin.PostAsJsonAsync("/api/nutrition-plans", new
             {
                 name = "Tiha objava", description = "Opis", durationDays = 7, dailyCalories = 2000, mealSchedule = "Tri obroka",
-                dietType = 1, goal = 1, published = true
+                dietTypeId = 1, goalId = 1, published = true
             });
             Assert.Equal(HttpStatusCode.Created, response.StatusCode);
             Assert.Empty(await Notices(member));

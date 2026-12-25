@@ -37,7 +37,7 @@ public sealed class ConsultationStore(FeelGoodDb db)
         var (start, end) = Period(input.StartsAt, input.EndsAt);
         var trainer = await db.Accounts.FirstOrDefaultAsync(a =>
             a.Id == input.TrainerId && a.Role == AccountRoles.Trainer && a.Active, ct)
-            ?? throw new ConsultationConflict("Odaberite aktivnog trenera.");
+            ?? throw new BusinessException("Odaberite aktivnog trenera.");
         await RequireFree(trainer.Id, null, start, end, ct);
         var slot = new ConsultationSlot { TrainerId = trainer.Id, StartsAt = start, EndsAt = end };
         db.Add(slot);
@@ -51,7 +51,7 @@ public sealed class ConsultationStore(FeelGoodDb db)
         var (start, end) = Period(input.StartsAt, input.EndsAt);
         if (await OwnSlot(owner, role, id, ct) is not { } slot) return false;
         if (await db.ConsultationBookings.AnyAsync(b => b.SlotId == id, ct))
-            throw new ConsultationConflict("Termin već ima rezervacije, pa se vrijeme ne može mijenjati. Dodajte novi termin.");
+            throw new BusinessException("Termin već ima rezervacije, pa se vrijeme ne može mijenjati. Dodajte novi termin.");
         await RequireFree(slot.TrainerId, id, start, end, ct);
         (slot.StartsAt, slot.EndsAt) = (start, end);
         await db.SaveChangesAsync(ct);
@@ -63,7 +63,7 @@ public sealed class ConsultationStore(FeelGoodDb db)
         if (await OwnSlot(owner, role, id, ct) is not { } slot) return false;
         if (await db.ConsultationBookings.AnyAsync(b => b.SlotId == id &&
                 (b.Status == BookingStatus.Pending || b.Status == BookingStatus.Confirmed), ct))
-            throw new ConsultationConflict("Termin je rezervisan. Prvo otkažite rezervaciju.");
+            throw new BusinessException("Termin je rezervisan. Prvo otkažite rezervaciju.");
         slot.DeletedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
         return true;
@@ -77,7 +77,7 @@ public sealed class ConsultationStore(FeelGoodDb db)
     {
         var (start, end) = (startsAt.UtcDateTime, endsAt.UtcDateTime);
         if (start <= DateTime.UtcNow || end <= start || end - start > TimeSpan.FromHours(4))
-            throw new ConsultationConflict("Odaberite budući termin koji traje najviše četiri sata.");
+            throw new BusinessException("Odaberite budući termin koji traje najviše četiri sata.");
         return (start, end);
     }
 
@@ -85,7 +85,7 @@ public sealed class ConsultationStore(FeelGoodDb db)
     {
         if (await db.ConsultationSlots.AnyAsync(s => s.TrainerId == trainer && s.DeletedAt == null && s.Id != except &&
                 s.StartsAt < end && start < s.EndsAt, ct))
-            throw new ConsultationConflict("Termin se preklapa s postojećim terminom trenera.");
+            throw new BusinessException("Termin se preklapa s postojećim terminom trenera.");
     }
 
     /// <summary>
@@ -115,11 +115,11 @@ public sealed class ConsultationStore(FeelGoodDb db)
     {
         var slot = await db.ConsultationSlots.Include(s => s.Trainer).SingleOrDefaultAsync(s => s.Id == slotId, ct);
         if (slot is null || slot.DeletedAt is not null || !slot.Trainer.Active || slot.StartsAt <= DateTime.UtcNow)
-            throw new ConsultationConflict("Termin više nije dostupan.");
+            throw new BusinessException("Termin više nije dostupan.");
         if (await db.ConsultationBookings.AnyAsync(b =>
             (b.Status == BookingStatus.Pending || b.Status == BookingStatus.Confirmed) &&
             (b.SlotId == slotId || (b.MemberId == owner && b.Slot.StartsAt < slot.EndsAt && slot.StartsAt < b.Slot.EndsAt)), ct))
-            throw new ConsultationConflict("Termin je zauzet ili se preklapa s vašom rezervacijom.");
+            throw new BusinessException("Termin je zauzet ili se preklapa s vašom rezervacijom.");
 
         var booking = new ConsultationBooking { SlotId = slotId, MemberId = owner };
         booking.Changes.Add(new BookingChange { ActorId = owner, Status = BookingStatus.Pending, At = DateTime.UtcNow });
@@ -177,7 +177,7 @@ public sealed class ConsultationStore(FeelGoodDb db)
                 (BookingStatus.Confirmed, BookingStatus.Completed) => staff && booking.Slot.EndsAt <= now,
                 _ => false
             };
-            if (!permitted) throw new ConsultationConflict("Promjena statusa nije dozvoljena. Za odbijanje unesite razlog.");
+            if (!permitted) throw new BusinessException("Promjena statusa nije dozvoljena. Za odbijanje unesite razlog.");
             booking.Status = input.Status;
             var message = input.Status switch
             {
@@ -216,7 +216,7 @@ public sealed class ConsultationStore(FeelGoodDb db)
         }
         catch (Exception ex) when (IsReservationConflict(ex))
         {
-            throw new ConsultationConflict("Podaci o terminu su se promijenili. Osvježite listu i pokušajte ponovo.");
+            throw new BusinessException("Podaci o terminu su se promijenili. Osvježite listu i pokušajte ponovo.");
         }
     }
     private static bool IsReservationConflict(Exception error)

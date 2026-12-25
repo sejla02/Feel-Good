@@ -40,12 +40,10 @@ public sealed record NewAccountInput(
     [Required, StringLength(80)] string LastName,
     [Required, StringLength(128, MinimumLength = 12)] string Password,
     [Required, AllowedValues(AccountRoles.Member, AccountRoles.Trainer)] string Role,
-    [EnumDataType(typeof(TrainerSpecialty))] TrainerSpecialty? Specialty);
+    int? SpecialtyId);
 
 public sealed record EditAccountInput(
     [Required, EmailAddress, StringLength(254)] string Email,
     [Required, StringLength(80)] string FirstName,
     [Required, StringLength(80)] string LastName,
-    [EnumDataType(typeof(TrainerSpecialty))] TrainerSpecialty? Specialty);
-
-public sealed class AdministrationProblem(string message) : Exception(message);
+    int? SpecialtyId);

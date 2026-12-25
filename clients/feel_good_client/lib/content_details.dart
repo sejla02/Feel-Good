@@ -1,23 +1,6 @@
 part of 'feel_good_client.dart';
 
-const _workoutTypes = [
-  'Snaga',
-  'Kardio',
-  'HIIT',
-  'Mobilnost',
-  'Joga',
-  'Ostalo',
-];
 const _difficulties = ['Početni', 'Srednji', 'Napredni'];
-const _dietTypes = [
-  'Uravnotežena',
-  'Mediteranska',
-  'Vegetarijanska',
-  'Veganska',
-  'Keto',
-  'Visokoproteinska',
-  'Ostalo',
-];
 
 /// The API numbers its options from 1.
 String? _option(List<String> options, Object? value) =>
@@ -30,15 +13,15 @@ String _amount(Object? value) =>
 
 String _contentSummary(Json item, bool nutrition) => [
   if (nutrition) ...[
-    ?_option(_dietTypes, item['dietType']),
+    item['dietType'] as String,
     '${item['durationDays']} dana',
     '${item['dailyCalories']} kcal/dan',
   ] else ...[
-    ?_option(_workoutTypes, item['type']),
+    item['type'] as String,
     '${item['durationMinutes']} min',
     ?_option(_difficulties, item['difficulty']),
   ],
-  ?_option(_goals, item['goal']),
+  ?(item['goal'] as String?),
   if (item['premium'] == true) 'Premium',
 ].join(' · ');
 
@@ -92,13 +75,15 @@ Widget _choice(
 );
 
 Widget _catalogFilters(_CatalogState state) {
-  Widget filter(String key, String all, List<String> options) =>
+  Widget filter(String key, String all, List<(int, String)> options) =>
       DropdownButton<int>(
-        value: state.filters[key] ?? 0,
+        value: options.any((option) => option.$1 == state.filters[key])
+            ? state.filters[key]
+            : 0,
         items: [
           DropdownMenuItem(value: 0, child: Text(all)),
-          for (var index = 0; index < options.length; index++)
-            DropdownMenuItem(value: index + 1, child: Text(options[index])),
+          for (final (id, name) in options)
+            DropdownMenuItem(value: id, child: Text(name)),
         ],
         onChanged: state.busy
             ? null
@@ -107,16 +92,28 @@ Widget _catalogFilters(_CatalogState state) {
                 await state.load(1);
               }),
       );
+  Widget references(String key, String all, String path) => _References(
+    // Load again when the administrator returns from editing the entries.
+    key: ValueKey('$path ${state.statsVersion}'),
+    api: state.api,
+    path: path,
+    builder: (entries) => filter(key, all, [
+      for (final entry in entries ?? const <Json>[])
+        (entry['id'] as int, entry['name'] as String),
+    ]),
+  );
   return Wrap(
     spacing: 12,
     children: [
       if (state.nutrition)
-        filter('dietType', 'Sve vrste ishrane', _dietTypes)
+        references('dietTypeId', 'Sve vrste ishrane', _dietTypesPath)
       else ...[
-        filter('type', 'Sve vrste', _workoutTypes),
-        filter('difficulty', 'Svi nivoi', _difficulties),
+        references('typeId', 'Sve vrste', _workoutTypesPath),
+        filter('difficulty', 'Svi nivoi', [
+          for (final (index, name) in _difficulties.indexed) (index + 1, name),
+        ]),
       ],
-      filter('goal', 'Svi ciljevi', _goals),
+      references('goalId', 'Svi ciljevi', _goalsPath),
     ],
   );
 }

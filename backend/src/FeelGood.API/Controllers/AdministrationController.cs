@@ -38,9 +38,6 @@ public sealed class AdministrationController(AdminStore store) : ControllerBase
         await store.History(id, ct) is { } history ? Ok(history) : NotFound();
 
     [HttpDelete("accounts/{id}")]
-    public async Task<IActionResult> DeleteAccount(string id, CancellationToken ct)
-    {
-        try { return await store.DeleteAccount(User.FindFirstValue(ClaimTypes.NameIdentifier)!, id, ct) ? NoContent() : NotFound(); }
-        catch (AdministrationProblem ex) { return Conflict(new ProblemDetails { Detail = ex.Message }); }
-    }
+    public async Task<IActionResult> DeleteAccount(string id, CancellationToken ct) =>
+        await store.DeleteAccount(User.FindFirstValue(ClaimTypes.NameIdentifier)!, id, ct) ? NoContent() : NotFound();
 }

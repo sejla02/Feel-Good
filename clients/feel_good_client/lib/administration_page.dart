@@ -14,7 +14,6 @@ const _months = [
   'nov',
   'dec',
 ];
-const _specialties = ['Fitness', 'Ishrana', 'Medicina'];
 
 /// Asks for confirmation of an action.
 Future<bool> _confirm(
@@ -869,8 +868,9 @@ class _AccountHistoryPageState extends State<_AccountHistoryPage>
 
 /// Adds an account, or edits the given one.
 class _AccountForm extends StatefulWidget {
-  const _AccountForm({this.account});
+  const _AccountForm({required this.api, this.account});
 
+  final Api api;
   final Json? account;
 
   @override
@@ -885,7 +885,7 @@ class _AccountFormState extends State<_AccountForm> {
   late final first = TextEditingController(text: widget.account?['firstName']);
   late final last = TextEditingController(text: widget.account?['lastName']);
   late String role = widget.account?['role'] as String? ?? 'Trainer';
-  late int? specialty = widget.account?['specialty'] as int?;
+  late int? specialty = widget.account?['specialtyId'] as int?;
 
   @override
   void dispose() {
@@ -964,9 +964,10 @@ class _AccountFormState extends State<_AccountForm> {
                 'Unesite valjanu email adresu.',
               ),
               if (role == 'Trainer')
-                _choice(
+                _referenceChoice(
+                  widget.api,
+                  _specialtiesPath,
                   'Specijalnost',
-                  _specialties,
                   specialty,
                   (value) => specialty = value,
                 ),
@@ -1005,7 +1006,7 @@ class _AccountFormState extends State<_AccountForm> {
             'email': email.text.trim(),
             'firstName': first.text.trim(),
             'lastName': last.text.trim(),
-            'specialty': role == 'Trainer' ? specialty : null,
+            'specialtyId': role == 'Trainer' ? specialty : null,
           });
         },
         child: const Text('Sačuvaj'),

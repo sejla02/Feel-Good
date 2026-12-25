@@ -23,6 +23,9 @@ builder.Services.AddControllers(options =>
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<LoginLimiter>();
 builder.Services.AddScoped<AccountStore>();
+builder.Services.AddScoped<AccountService>();
+builder.Services.AddScoped<ReferenceStore>();
+builder.Services.AddScoped<ImageStore>();
 builder.Services.AddScoped<ConsultationStore>();
 builder.Services.AddScoped<NoticeStore>();
 builder.Services.AddScoped<MessageStore>();
@@ -36,6 +39,7 @@ var rabbit = builder.Configuration["RABBITMQ_URL"];
 builder.Services.AddSingleton<IEmailBus>(_ => new RabbitEmailBus(rabbit));
 builder.Services.AddHostedService<OutboxPublisher>();
 builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<ApiErrors>();
 builder.Services.AddDbContext<FeelGoodDb>(options => options.UseNpgsql(Require("DATABASE_CONNECTION")));
 builder.Services.AddScoped<IWorkouts, WorkoutStore>();
 builder.Services.AddScoped<INutritionPlans, NutritionPlanStore>();
@@ -44,8 +48,10 @@ builder.Services.AddScoped<IActivity, ActivityStore>();
 builder.Services.AddScoped<HomeStore>();
 builder.Services.AddScoped<PaymentStore>();
 builder.Services.AddScoped<IMemberships>(services => services.GetRequiredService<PaymentStore>());
-builder.Services.AddSingleton<IPaymentGateway>(new StripeGateway(
-    builder.Configuration["STRIPE_SECRET_KEY"], builder.Configuration["STRIPE_WEBHOOK_SECRET"]));
+builder.Services.AddHttpClient(nameof(StripeGateway), client => client.Timeout = TimeSpan.FromSeconds(6));
+builder.Services.AddSingleton<IPaymentGateway>(services => new StripeGateway(
+    builder.Configuration["STRIPE_SECRET_KEY"], builder.Configuration["STRIPE_WEBHOOK_SECRET"],
+    services.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(StripeGateway))));
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
 {
     options.TokenValidationParameters = new()
@@ -70,6 +76,8 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
 builder.Services.AddAuthorization();
 
 var app = builder.Build();
+// Created now, so a wrong Stripe key stops the start instead of the first payment.
+_ = app.Services.GetRequiredService<IPaymentGateway>();
 app.UseExceptionHandler();
 app.UseAuthentication();
 app.UseAuthorization();

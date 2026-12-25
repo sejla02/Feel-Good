@@ -120,10 +120,11 @@ class _HomeOverviewState extends State<_HomeOverview> with _Running {
           for (final item in recommendations)
             Card(
               child: ListTile(
-                leading: Icon(
-                  item['kind'] == 2
-                      ? Icons.restaurant_menu
-                      : Icons.fitness_center,
+                leading: _ContentImage(
+                  api: widget.api,
+                  nutrition: item['kind'] == 2,
+                  id: item['id'] as int,
+                  version: item['imageUpdatedAt'] as String?,
                 ),
                 title: Text(
                   '${item['name']}${item['premium'] == true ? ' · Premium' : ''}',

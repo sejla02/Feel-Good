@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json;
 using FeelGood.Shared;
 using RabbitMQ.Client;
@@ -9,8 +8,6 @@ namespace FeelGood.Worker;
 /// <summary>Takes emails from RabbitMQ and sends them. A failed one is tried again later, up to a limit.</summary>
 public sealed class EmailWorker(string url, EmailQueue queue, IEmailSender sender, ILogger<EmailWorker> log) : BackgroundService
 {
-    public const int MaxAttempts = 5;
-
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
         while (!ct.IsCancellationRequested)
@@ -58,7 +55,7 @@ public sealed class EmailWorker(string url, EmailQueue queue, IEmailSender sende
         catch (JsonException)
         {
             log.LogError("Message {Id} is not a valid email.", id);
-            await Fail(channel, delivery, id, ct);
+            await Move(channel, delivery, queue.Failed, id, 0, ct);
             return;
         }
 
@@ -68,10 +65,9 @@ public sealed class EmailWorker(string url, EmailQueue queue, IEmailSender sende
             try { await sender.Send(message, ct); }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
-                var attempt = Rejections(delivery) + 1;
-                log.LogWarning("Email {Id} was not sent, attempt {Attempt} of {Max}: {Error}", id, attempt, MaxAttempts, ex.GetType().Name);
-                if (attempt >= MaxAttempts) await Fail(channel, delivery, id, ct);
-                else await channel.BasicNackAsync(delivery.DeliveryTag, false, requeue: false, ct);
+                var attempt = EmailQueue.Attempts(delivery.BasicProperties) + 1;
+                log.LogWarning("Email {Id} was not sent, attempt {Attempt} of {Max}: {Error}", id, attempt, EmailQueue.MaxAttempts, ex.GetType().Name);
+                await Move(channel, delivery, attempt < EmailQueue.MaxAttempts ? queue.Retry(attempt) : queue.Failed, id, attempt, ct);
                 return;
             }
             log.LogInformation("Email {Id} was sent.", id);
@@ -79,18 +75,9 @@ public sealed class EmailWorker(string url, EmailQueue queue, IEmailSender sende
         await channel.BasicAckAsync(delivery.DeliveryTag, false, ct);
     }
 
-    private async Task Fail(IChannel channel, BasicDeliverEventArgs delivery, string id, CancellationToken ct)
+    private static async Task Move(IChannel channel, BasicDeliverEventArgs delivery, string target, string id, int attempts, CancellationToken ct)
     {
-        await EmailQueue.Publish(channel, queue.Failed, id, delivery.Body, ct);
+        await EmailQueue.Publish(channel, target, id, delivery.Body, ct, attempts);
         await channel.BasicAckAsync(delivery.DeliveryTag, false, ct);
-    }
-
-    /// <summary>RabbitMQ counts in the "x-death" header how often this queue rejected the message.</summary>
-    private int Rejections(BasicDeliverEventArgs delivery)
-    {
-        if (delivery.BasicProperties.Headers?.TryGetValue("x-death", out var value) != true || value is not IEnumerable<object> deaths) return 0;
-        static string? Text(object? value) => value is byte[] bytes ? Encoding.UTF8.GetString(bytes) : value as string;
-        return deaths.OfType<IDictionary<string, object?>>()
-            .Where(x => Text(x["queue"]) == queue.Name && Text(x["reason"]) == "rejected").Sum(x => Convert.ToInt32(x["count"]));
     }
 }
